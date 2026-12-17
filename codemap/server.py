@@ -117,6 +117,16 @@ class App:
             if result.get("ok"):
                 result["graph"] = project.graph()
             return result
+        if route == "create/file":
+            path = project.create_file(str(body.get("folder", "")), str(body.get("name", ""))[:120],
+                                       str(body.get("description", ""))[:300])
+            return {"ok": True, "id": path, "graph": project.graph()}
+        if route == "create/part":
+            result = project.add_part(str(body.get("path", "")), str(body.get("kind", "")), str(body.get("name", ""))[:80],
+                                      str(body.get("description", ""))[:300])
+            if result.get("ok"):
+                result["graph"] = project.graph()
+            return result
         if route == "note":
             project.set_note(str(body.get("id", "")), str(body.get("text", ""))[:2000])
             return {"graph": project.graph()}

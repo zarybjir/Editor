@@ -45,7 +45,7 @@ v režimu `--app`), záložně v prohlížeči.
 - `codemap/textio.py` – čtení a zápis textu se zachováním kódování, BOM a konců řádků; atomický zápis.
 - `codemap/model.py`, `languages.py`, `settings.py` – datové typy, tabulky přípon, nastavení aplikace.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
-- `codemap/web/levelview.js` – úroveň projektu jako tři seznamy (kdo používá → vybraná část a obsah → co používá). Jen DOM.
+- `codemap/web/levelview.js` – úroveň projektu jako jeden sloupec: vybraná část, její obsah, rozbalovací seznamy vazeb. Jen DOM.
 - `codemap/web/layout.js`, `mapview.js` – okolí otevřeného kódu (kdo ho používá / co používá) jako
   destičky v řadách s rovnými šipkami; zobrazuje se jen vedle editoru.
 - `codemap/web/editor.js`, `highlight.js`, `guide.js`, `codepanel.js` – editor (textarea nad obarveným
@@ -72,9 +72,11 @@ v režimu `--app`), záložně v prohlížeči.
 - **Identifikátory uzlů** jsou součást adresy stránky i souboru poznámek: `/` projekt, `dir:cesta`
   složka, `cesta` soubor, `cesta::§N` oddíl, `cesta::Třída.metoda` část kódu. Neměnit bez převodu poznámek.
 - **Historie je mimo projekt** (`~/.mapa-kodu`), poznámky v projektu (`.mapa-kodu.json`).
-- **Přehlednost má přednost před vzhledem.** Úroveň projektu jsou tři seznamy čtené zleva doprava ve směru
-  použití: kdo vybranou část používá → vybraná část a co obsahuje → co používá. Jedno kliknutí na řádek
-  na část přejde. Žádné ozdobné prvky, animace ani kreslená mapa na úrovni složek a souborů.
+- **Uživatel je dospělý, který nerozumí kódu.** Vysvětlují se pojmy z kódu (v `KIND[...].plain`, jako
+  nápověda po najetí myší a v legendě), ne ovládání aplikace. Žádné očíslované návody, žádné poučování,
+  žádné věty typu „klikněte sem“. Jedna věc na obrazovce, jeden sloupec, stručné popisky.
+- **Přidávání kódu jde přes server** (`Project.create_file`, `Project.add_part`): název se ověřuje, kostra
+  prochází stejnou kontrolou a historií jako uložení. Rozhraní název předem upraví (bez háčků a mezer).
 - Vedle editoru se okolí kódu kreslí schematicky (nahoře kdo používá, dole co je používáno).
 - Rozbor souboru nesmí vyhodit výjimku kvůli obsahu souboru: chyba se uloží do `FileInfo.problem`
   a soubor se ukáže jako celek.

@@ -33,6 +33,8 @@ const panel = new CodePanel($("side"), {
   save: (payload) => api.post("save", payload),
   check: (path, text) => api.post("check", { path, text }),
   setNote: (node) => editNote(node),
+  canAdd: (node) => !!addHint(node),
+  add: async (node) => { if (await leaveAllowed()) addDialog(node); },
   afterSave,
   onDirty: () => document.body.classList.toggle("dirty", panel.dirty),
 });
@@ -146,7 +148,7 @@ async function render() {
   if (code) {
     map.show(leafScene(node));
     map.mark(node.id);
-    $("level-hint").textContent = "Nahoře je vidět, kdo tuto část používá, dole, co používá ona. Kliknutím se část vybere, druhým kliknutím otevře.";
+    $("level-hint").textContent = "Vlevo nahoře je, kde se tato část používá, vlevo dole, co sama používá.";
     try {
       await panel.open(node, { wholeFile: app.wholeFile, line: app.pendingLine });
     } catch (error) {
@@ -155,7 +157,11 @@ async function render() {
   } else {
     panel.editor = null;
     if (app.pendingSelect && app.graph.node(app.pendingSelect)) app.selected = app.pendingSelect;
-    renderLevel($("map"), levelModel(node), { onOpen: (id) => go(id), onLink: (link) => showLink(link) });
+    renderLevel($("map"), levelModel(node), {
+      onOpen: (id) => go(id),
+      onLink: (link) => showLink(link),
+      onAdd: () => addDialog(node),
+    });
     $("level-hint").textContent = levelHint();
   }
   document.body.classList.toggle("dirty", panel.dirty && code);
@@ -315,7 +321,89 @@ function levelModel(node) {
     usedBy: near.usedBy.map(linked),
     uses: near.uses.map(linked),
     sides,
+    canAdd: addHint(node),
   };
+}
+
+const ADD_LANGS = new Set(["python", "javascript", "typescript"]);
+
+// What can be added to the node, as the label of the button ("" = nothing).
+function addHint(node) {
+  if (node.kind === "project" || node.kind === "folder") return "Nový soubor";
+  if (node.kind === "file" && ADD_LANGS.has(node.lang)) return "Nová funkce nebo hodnota";
+  return "";
+}
+
+// Turns what the user typed into a name the language accepts: no accents, no spaces.
+function safeName(text, file) {
+  const plain = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const name = plain.replace(/\s+/g, "_").replace(file ? /[^A-Za-z0-9_.-]/g : /[^A-Za-z0-9_]/g, "");
+  return file ? name : name.replace(/^(\d)/, "_$1");
+}
+
+async function addDialog(node) {
+  const isFolder = node.kind === "project" || node.kind === "folder";
+  const choice = (value, title, text, checked) => el("label", { class: "add-choice" },
+    el("input", { type: "radio", name: "add-kind", value, checked }), el("span", {}, el("strong", { text: title }), text));
+  const kinds = isFolder
+    ? [[".py", "Soubor s kódem (Python)", ""], [".txt", "Textový soubor", ""]]
+    : [["function", "Funkce", KIND.function.plain], ["value", "Hodnota", KIND.value.plain]];
+  const name = el("input", { type: "text", id: "add-name", autocomplete: "off", placeholder: isFolder ? "například doprava" : "například spocitej dopravu" });
+  const about = el("input", { type: "text", id: "add-about", autocomplete: "off", placeholder: "k čemu slouží" });
+  const result = el("div", { class: "add-result" });
+  const error = el("p", { class: "add-error" });
+  const form = el("form", { class: "add-form" },
+    el("fieldset", {}, "Druh", kinds.map(([value, title, text], index) => choice(value, title, text, index === 0))),
+    el("label", {}, "Název", name,
+      el("small", { text: "Názvy v kódu nesmí obsahovat mezery ani diakritiku; aplikace je převede." })),
+    el("label", {}, "Popis (nepovinné)", about),
+    result, error);
+  const picked = () => form.querySelector('input[name="add-kind"]:checked').value;
+  const finalName = () => {
+    const base = safeName(name.value, isFolder);
+    if (!base) return "";
+    if (!isFolder) return picked() === "value" ? base.toUpperCase() : base.toLowerCase();
+    return /\.[A-Za-z0-9]+$/.test(base) ? base : `${base}${picked()}`;
+  };
+  const refresh = () => {
+    const final = finalName();
+    result.hidden = !final;
+    result.replaceChildren("Vznikne: ", el("code", { text: final }),
+      final ? ` – ${isFolder ? "nový soubor ve složce" : picked() === "value" ? "nová hodnota na konci souboru" : "nová funkce na konci souboru"} ${node.kind === "project" ? app.graph.name : node.name}.` : "");
+  };
+  form.addEventListener("input", refresh);
+  refresh();
+  for (;;) {
+    const go_on = await dialog({
+      title: isFolder ? "Přidat nový soubor" : "Přidat do souboru",
+      body: form,
+      actions: [{ label: "Zrušit", value: false }, { label: "Přidat", value: true, kind: "primary" }],
+      onOpen: () => name.focus(),
+    });
+    if (!go_on) return;
+    const final = finalName();
+    if (!final) {
+      error.textContent = "Chybí název.";
+      continue;
+    }
+    try {
+      const answer = isFolder
+        ? await api.post("create/file", { folder: node.kind === "project" ? "" : node.path, name: final, description: about.value })
+        : await api.post("create/part", { path: node.path, kind: picked(), name: final, description: about.value });
+      if (!answer.ok) {
+        error.textContent = (answer.problems || []).map((item) => item.message).join(" ") || answer.message || "Přidání se nepodařilo.";
+        continue;
+      }
+      app.sources.clear();
+      applyGraph(answer.graph, false);
+      toast(isFolder ? "Soubor je založený." : "Přidáno na konec souboru.");
+      refreshStatus();
+      await go(answer.id);
+      return;
+    } catch (failure) {
+      error.textContent = failure.message;
+    }
+  }
 }
 
 function showLink(link) {

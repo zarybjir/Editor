@@ -23,17 +23,16 @@ Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone 
 
 ## Jak se s mapou pracuje
 
-Obrazovka má tři sloupce a čte se zleva doprava ve směru použití:
-**kdo vybranou část používá → vybraná část a co obsahuje → co vybraná část používá.**
-
-1. **Uprostřed je vybraná část** s popisem a seznamem toho, co obsahuje. Ikona a barva říkají,
-   o jaký druh části jde (legenda je v Nápovědě).
-2. **Kliknutí na řádek na danou část přejde.** U složky, souboru nebo třídy se ukáže její obsah,
-   u funkce nebo hodnoty se otevře její kód.
-3. **Vlevo je, kdo vybranou část používá** – tam se může projevit její změna. **Vpravo je, co používá ona.**
-4. **Číslo u řádku** (například 5×) vypíše konkrétní řádky, kde k použití dochází. Štítek „pravděpodobně“
-   znamená vazbu odhadnutou podle názvu.
-5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc.
+1. **Nahoře je vybraná část** (složka, soubor, třída) s popisem.
+2. **Seznam Obsah** ukazuje, co je uvnitř. Kliknutí na řádek vede dovnitř; u funkce nebo hodnoty se
+   otevře její kód.
+3. **Nový soubor / Nová funkce nebo hodnota** – tlačítko u vybrané části. Název se převede do podoby,
+   kterou kód snese (bez mezer a diakritiky), a na konec souboru se vloží připravená kostra.
+   Funkce a hodnoty jde přidávat do souborů Python a JavaScript.
+4. **Kde se používá / Co sama používá** – dva rozbalovací seznamy dole. Číslo u řádku vypíše konkrétní
+   řádky kódu. Štítek „pravděpodobně“ znamená vazbu odhadnutou podle názvu.
+5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc. Pojmy z kódu mají
+   vysvětlení po najetí myší na štítek a v Nápovědě.
 6. **Hledání** (klávesa `/`) najde části podle názvu i podle textu v kódu. Kdo chce změnit nápis,
    který vidí v programu, napíše ho do hledání a dostane se přímo na místo, odkud se bere.
 

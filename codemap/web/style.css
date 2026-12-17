@@ -280,55 +280,64 @@ body.mode-code .toggle { display: none; }
 .arrow-head { fill: var(--link); }
 .arrow-head.on { fill: var(--accent); }
 
-/* --- level: three lists next to each other (levelview.js) */
+/* --- level: one column (levelview.js) */
 
 .level { display: none; }
 body.mode-map main { grid-template-columns: minmax(0, 1fr); }
-body.mode-map .splitter, body.mode-map .side, body.mode-map .map-tools, body.mode-map .map-world { display: none; }
+body.mode-map .splitter, body.mode-map .side, body.mode-map .map-tools, body.mode-map .map-world, body.mode-map .level-hint { display: none; }
+body.mode-map .map-pane { grid-template-rows: minmax(0, 1fr); }
 body.mode-map .map { overflow: hidden; cursor: default; touch-action: auto; background: var(--bg); background-image: none; }
-body.mode-map .level {
-  position: absolute; inset: 0; display: grid; gap: 0 6px; padding: 16px;
-  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1.35fr) 28px minmax(0, 1fr);
-}
-body.mode-map .level.alone { grid-template-columns: minmax(0, 760px); justify-content: center; }
-.lv-col {
-  min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); align-content: start;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
-}
-.lv-main { grid-template-rows: auto auto minmax(0, 1fr); border-color: var(--line-strong); }
-.lv-arrow { display: grid; place-items: center; color: var(--muted); }
-.lv-card { padding: 14px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); border-left: 4px solid var(--kind); overflow-wrap: anywhere; }
-.lv-card h2 { font-size: 20px; line-height: 1.3; }
+body.mode-map .level { position: absolute; inset: 0; display: block; overflow: auto; padding: 18px 16px 40px; }
+.lv-column { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; }
+.lv-box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lv-card { padding: 16px 18px; display: grid; gap: 8px; border-left: 5px solid var(--kind); overflow-wrap: anywhere; }
+.lv-card h2 { font-size: 24px; line-height: 1.25; }
+.lv-card .ed-desc { font-size: 15px; }
 .lv-card .info-actions { margin: 2px 0 0; }
-.lv-head { padding: 10px 14px 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
-.lv-head h3 { font-size: 13.5px; }
-.lv-head p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.lv-list { overflow: auto; padding: 4px 0; }
-.lv-empty { padding: 10px 14px; font-size: 13px; }
+.lv-head { padding: 12px 18px 10px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.lv-head h3 { font-size: 16px; }
+.lv-head p { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+.lv-empty { padding: 12px 18px; font-size: 14px; }
 .lv-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
 .lv-row:last-child { border-bottom: 0; }
 .lv-row.marked { background: var(--accent-soft); }
 .lv-open {
-  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px;
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 18px;
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .lv-open:hover, .lv-open:focus-visible { background: var(--surface-3); }
-.lv-open:hover .lv-go { color: var(--accent); }
-.lv-name { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-name.mono { font-family: var(--mono); font-size: 13px; }
-.lv-open small { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-kind { flex: none; font-size: 12px; color: var(--muted); }
+.lv-open:hover .lv-go, .lv-open:hover .lv-do { color: var(--accent); }
+.lv-name { display: block; font-weight: 600; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-name.mono { font-family: var(--mono); font-size: 14.5px; }
+.lv-open small { display: block; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-kind { flex: none; font-size: 12.5px; color: var(--muted); padding: 1px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.lv-do { flex: none; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .lv-go { flex: none; display: inline-grid; color: var(--line-strong); }
 .lv-count {
-  flex: none; align-self: center; margin-right: 10px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
-  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+  flex: none; align-self: center; margin-right: 12px; padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
 }
 .lv-count:hover { color: var(--accent); border-color: var(--accent); }
-@media (max-width: 900px) {
-  body.mode-map .level { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; overflow: auto; gap: 10px; }
-  .lv-arrow { display: none; }
-  .lv-list { overflow: visible; }
+.lv-fold summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 18px; cursor: pointer; background: var(--surface-2); }
+.lv-fold summary strong { font-size: 15px; }
+.lv-fold summary span { font-size: 13.5px; color: var(--muted); }
+.lv-fold[open] summary { border-bottom: 1px solid var(--line); }
+
+/* --- dialog for adding new code */
+
+.add-form { display: grid; gap: 14px; }
+.add-form label, .add-form fieldset { display: grid; gap: 5px; border: 0; padding: 0; margin: 0; font-weight: 600; }
+.add-form small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.add-form input[type="text"], .add-form select {
+  font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text);
 }
+.add-form label.add-choice { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; cursor: pointer; }
+.add-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.add-choice strong { display: block; }
+.add-choice input { flex: none; margin-top: 4px; }
+.add-result { padding: 9px 10px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13.5px; }
+.add-result code { font-family: var(--mono); font-weight: 600; }
+.add-error { color: var(--danger); font-size: 13.5px; }
 
 /* --- surroundings of an open piece of code in the space look: plain plates, straight links */
 

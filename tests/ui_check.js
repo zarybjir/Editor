@@ -57,6 +57,18 @@ async function main() {
   await page.locator("#btn-help").click();
   if (wants("help")) await shot("10-help");
   await page.keyboard.press("Escape");
+  // adding a new function through the dialog (the server must run on a throwaway copy of the project)
+  if (wants("add")) {
+    await page.goto(`${url}#/${encodeURIComponent("obchod/ceny.py")}`);
+    await page.locator("#lv-add").click();
+    await page.locator("#add-name").fill("Cena dopravy č. 2");
+    await page.locator("#add-about").fill("Kolik stojí doprava.");
+    await shot("12-add-dialog");
+    await page.locator(".dlg .btn.primary", { hasText: "Přidat" }).click();
+    await level("obchod/ceny.py::cena_dopravy_c_2");
+    await page.waitForSelector(".ce-input");
+    await shot("13-added");
+  }
   await page.locator("#btn-theme").click();
   await page.goto(`${url}#/${encodeURIComponent("obchod/kosik.py::Kosik")}`);
   await level("obchod/kosik.py::Kosik");

@@ -172,6 +172,42 @@ class SaveTest(Workspace):
             self.assertNotIn("obchod/ceny.py::zaokrouhli", json.load(handle)["popisy"])
 
 
+class AddTest(Workspace):
+    def ids(self) -> set:
+        return {node["id"] for node in self.project.graph()["nodes"]}
+
+    def test_new_function_and_value_appear_on_the_map(self):
+        before = self.read("obchod/ceny.py")
+        result = self.project.add_part("obchod/ceny.py", "function", "doprava", "Cena dopravy.")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["id"], "obchod/ceny.py::doprava")
+        self.assertTrue(self.read("obchod/ceny.py").startswith(before.rstrip("\n")))
+        self.assertIn('def doprava():\n    """Cena dopravy."""\n    return None\n', self.read("obchod/ceny.py"))
+        self.assertTrue(self.project.add_part("obchod/nastaveni.py", "value", "DOPRAVA", "Cena dopravy v korunách.")["ok"])
+        self.assertIn("# Cena dopravy v korunách.\nDOPRAVA = 0\n", self.read("obchod/nastaveni.py"))
+        self.assertLessEqual({"obchod/ceny.py::doprava", "obchod/nastaveni.py::DOPRAVA"}, self.ids())
+
+    def test_wrong_or_used_names_are_refused(self):
+        before = self.read("obchod/ceny.py")
+        for name in ("sleva_pro", "cena dopravy", "1krok", "return", "čaj"):
+            with self.assertRaises(ProjectError, msg=name):
+                self.project.add_part("obchod/ceny.py", "function", name)
+        with self.assertRaises(ProjectError):
+            self.project.add_part("README.md", "function", "neco")
+        self.assertEqual(self.read("obchod/ceny.py"), before)
+
+    def test_new_file(self):
+        path = self.project.create_file("obchod", "doprava.py", "Výpočet ceny dopravy.")
+        self.assertEqual(path, "obchod/doprava.py")
+        self.assertEqual(self.read(path), '"""Výpočet ceny dopravy."""\n')
+        self.assertIn(path, self.ids())
+        for folder, name in (("obchod", "doprava.py"), ("obchod", "bez_pripony"), ("..", "ven.py"), ("obchod", "../ven.py"),
+                             ("neni", "a.py"), ("obchod", "a b.py")):
+            with self.assertRaises(ProjectError, msg=f"{folder}/{name}"):
+                self.project.create_file(folder, name)
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "ven.py")))
+
+
 class TextTest(unittest.TestCase):
     def test_binary_file_is_not_text(self):
         with self.assertRaises(textio.NotText):

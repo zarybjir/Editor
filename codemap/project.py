@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import keyword
 import math
 import os
 import posixpath
@@ -19,6 +20,8 @@ NOTES_FILE = ".mapa-kodu.json"
 SECTION_LIMIT = 45       # a file or class with more parts than this is divided into sections
 SECTION_SIZE = 30
 KIND_PRIORITY = {INHERIT: 0, CALL: 1, USE: 2, IMPORT: 3, FILE_REF: 4}
+RESERVED = {"function", "const", "let", "var", "return", "if", "else", "for", "while", "class", "new", "this", "null",
+            "true", "false", "import", "export", "default", "switch", "case", "break", "continue", "typeof", "delete"}
 DOC_ENTRY = re.compile(r"^\s*[-*]\s+`([^`]+)`(?:\s*\([^)]*\))?\s+[–—-]\s+(.*)$")
 
 
@@ -494,6 +497,76 @@ class Project:
             history.record(self.root, path, file.text, new_text, label)
             textio.write(absolute, new_text, file.encoding, file.eol)
             return {"ok": True, "problems": problems, "start": start, "end": start + len(replacement) - 1}
+
+    # --- adding new code
+
+    def create_file(self, folder: str, name: str, description: str = "") -> str:
+        """Creates a new text file in a folder of the project and returns its path."""
+        name = name.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name) or name.endswith("."):
+            raise ProjectError("Název souboru smí obsahovat jen písmena bez háčků a čárek, číslice, tečku, "
+                               "pomlčku a podtržítko.")
+        lang = language_of(name)
+        if not lang:
+            raise ProjectError("Název souboru musí končit známou příponou, například .py, .txt nebo .md.")
+        path = f"{folder.strip('/')}/{name}" if folder.strip("/") else name
+        with self.lock:
+            absolute = self.absolute(path)
+            if not os.path.isdir(os.path.dirname(absolute)):
+                raise ProjectError("Složka, do které má soubor přijít, neexistuje.")
+            if os.path.exists(absolute):
+                raise ProjectError(f"Soubor {name} v této složce už je.")
+            note = " ".join(description.split())
+            if lang == "python":
+                text = '"""' + (note or name).replace('"', "'") + '"""\n'
+            elif lang in ("javascript", "typescript", "kotlin", "java", "csharp", "go", "rust", "swift"):
+                text = f"// {note or name}\n"
+            elif lang == "markdown":
+                text = f"# {os.path.splitext(name)[0]}\n\n{note}\n" if note else f"# {os.path.splitext(name)[0]}\n"
+            elif lang == "text":
+                text = f"{note}\n" if note else ""
+            else:
+                text = ""
+            history.record(self.root, path, "", text, "Nový soubor")
+            textio.write(absolute, text, "utf-8", "\n")
+        return path
+
+    def add_part(self, path: str, kind: str, name: str, description: str = "") -> dict:
+        """Appends a prepared function or value to the end of a file. Returns {"ok", "id"} or the problems."""
+        lang = language_of(path)
+        name = name.strip()
+        if kind not in ("function", "value"):
+            raise ProjectError("Přidat jde funkci nebo hodnotu.")
+        if lang not in ("python", "javascript", "typescript"):
+            raise ProjectError("V tomto druhu souboru aplikace přidávat neumí. Kód jde dopsat přes „Celý soubor jako text“.")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ProjectError("Název smí obsahovat jen písmena bez háčků a čárek, číslice a podtržítko "
+                               "a nesmí začínat číslicí. Například: spocitej_cenu")
+        if keyword.iskeyword(name) or name in RESERVED:
+            raise ProjectError(f"Slovo „{name}“ má v jazyce vlastní význam, je potřeba zvolit jiný název.")
+        source = self.source(path)
+        text = source["text"]
+        if re.search(rf"^\s*(?:async\s+)?(?:def|class|function|const|let|var)\s+{name}\b|^{name}\s*[:=]", text, re.M):
+            raise ProjectError(f"Část s názvem {name} v tomto souboru už je.")
+        note = " ".join(description.split())
+        if lang == "python":
+            if kind == "function":
+                doc = (note or "Nová funkce.").replace('"', "'")
+                block = f'def {name}():\n    """{doc}"""\n    return None'
+            else:
+                block = (f"# {note}\n" if note else "") + f"{name} = 0"
+            gap = "\n\n" if kind == "function" else "\n"
+        else:
+            comment = f"// {note}\n" if note else ""
+            block = comment + (f"function {name}() {{\n  return null;\n}}" if kind == "function" else f"const {name} = 0;")
+            gap = "\n"
+        body = text.rstrip("\n")
+        new_text = (body + "\n" + gap if body else "") + block + "\n"
+        label = f"Nová {'funkce' if kind == 'function' else 'hodnota'} {name}"
+        result = self.save(path, 1, len(text.split("\n")), new_text, source["digest"], False, label)
+        if result.get("ok"):
+            result["id"] = f"{path}::{name}"
+        return result
 
     def restore(self, identifier: str) -> str:
         """Puts a file back to the state before the given save."""

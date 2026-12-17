@@ -4,14 +4,14 @@
 export const ROOT = "/";
 
 export const KIND = {
-  project: { one: "Projekt", many: "projekty", container: true },
-  folder: { one: "Složka", many: "složky", container: true },
-  file: { one: "Soubor", many: "soubory", container: true },
-  section: { one: "Oddíl", many: "oddíly", container: true },
-  class: { one: "Třída", many: "třídy", container: true },
-  function: { one: "Funkce", many: "funkce", container: false },
-  value: { one: "Hodnota", many: "hodnoty", container: false },
-  code: { one: "Volný kód", many: "úseky volného kódu", container: false },
+  project: { one: "Projekt", many: "projekty", container: true, plain: "Projekt je celý program: všechny jeho složky a soubory." },
+  folder: { one: "Složka", many: "složky", container: true, plain: "Složka drží pohromadě soubory, které k sobě patří." },
+  file: { one: "Soubor", many: "soubory", container: true, plain: "Soubor je jeden list s kódem. Uvnitř bývají funkce a hodnoty." },
+  section: { one: "Oddíl", many: "oddíly", container: true, plain: "Oddíl je pojmenovaný úsek dlouhého souboru." },
+  class: { one: "Třída", many: "třídy", container: true, plain: "Třída je skupina funkcí, které patří k jedné věci." },
+  function: { one: "Funkce", many: "funkce", container: false, plain: "Funkce je pojmenovaný návod: říká počítači krok za krokem, co má udělat." },
+  value: { one: "Hodnota", many: "hodnoty", container: false, plain: "Hodnota je pojmenované číslo, text nebo seznam. Její změnou se změní chování programu." },
+  code: { one: "Volný kód", many: "úseky volného kódu", container: false, plain: "Volný kód jsou příkazy, které se provedou hned po spuštění souboru." },
 };
 
 export const LINK = {
