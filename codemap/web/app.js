@@ -3,6 +3,7 @@
 import * as api from "./api.js";
 import { CodePanel } from "./codepanel.js";
 import { Graph, KIND, LINK, ROOT, contentSummary, plural } from "./graph.js";
+import { GalaxyView } from "./galaxy.js";
 import { MapView } from "./mapview.js";
 import { changesDialog, helpDialog, historyDialog, projectDialog } from "./panels.js";
 import { confirmDialog, dialog, el, icon, toast } from "./ui.js";
@@ -27,6 +28,21 @@ const map = new MapView($("map"), {
   onLink: (link) => showLink(link),
 });
 
+// the whole project as a galaxy (levels of the map); `map` shows the surroundings of an open piece of code
+const galaxy = new GalaxyView($("map"), {
+  onSelect: (id) => select(id),
+  onOpen: (id) => go(id),
+  onLink: (link) => showLink(link),
+  onLevel: (id) => go(id, { keepCamera: true }),
+  onJump: (id) => {
+    const node = app.graph.node(id);
+    if (node && node.parentNode) go(node.parentNode.id, { select: id });
+  },
+  sub: (node) => subText(node),
+});
+
+window.mapaGalaxy = galaxy;   // for tests/ui_check.js: positions of the bodies on screen
+
 const panel = new CodePanel($("side"), {
   graph: () => app.graph,
   go: (id, options) => go(id, options),
@@ -42,6 +58,7 @@ const panel = new CodePanel($("side"), {
 
 function applyGraph(data, rerender = true) {
   app.graph = new Graph(data);
+  galaxy.setGraph(app.graph);
   app.sources.clear();
   if (!rerender) return;
   const id = app.current ? app.current.id : ROOT;
@@ -112,6 +129,7 @@ async function show(node, options = {}) {
   app.selected = null;
   app.pendingLine = options.line || 0;
   app.pendingSelect = options.select || null;
+  app.keepCamera = !!options.keepCamera;
   await render();
 }
 
@@ -146,7 +164,6 @@ async function render() {
   renderCrumbs(node);
   if (code) {
     map.show(leafScene(node));
-    $("all-links").hidden = true;
     map.mark(node.id);
     $("level-hint").textContent = "Nahoře je vidět, kdo tuto část používá, dole, co používá ona. Kliknutím se část vybere, druhým kliknutím otevře.";
     try {
@@ -156,14 +173,9 @@ async function render() {
     }
   } else {
     panel.editor = null;
-    map.show(containerScene(node));
-    $("all-links").hidden = !map.extra.size;
+    if (app.pendingSelect && app.graph.node(app.pendingSelect)) app.selected = app.pendingSelect;
+    galaxy.show(node, { links: levelLinks(node), select: app.selected, fly: !app.keepCamera });
     $("level-hint").textContent = levelHint(node);
-    if (app.pendingSelect && app.graph.node(app.pendingSelect)) {
-      app.selected = app.pendingSelect;
-      map.mark(app.selected);
-      map.reveal(app.selected);
-    }
     renderInfo(app.selected ? graph.node(app.selected) : node);
   }
   document.body.classList.toggle("dirty", panel.dirty && code);
@@ -172,8 +184,8 @@ async function render() {
 function levelHint(node) {
   const inside = contentSummary(app.graph, node);
   const what = node.kind === "project" ? "Projekt" : `${KIND[node.kind].one} ${node.name}`;
-  return `${what}${inside ? `: ${inside}` : ""}. Šipka vede od části, která používá, k části, která je používána. `
-    + "Kliknutím se část vybere, druhým kliknutím otevře.";
+  return `${what}${inside ? `: ${inside}` : ""}. Paprsek vede od části, která používá, k části, která je používána. `
+    + "Kliknutím se část vybere, druhým kliknutím se do ní vletí; kolečko přibližuje a oddaluje mezi úrovněmi.";
 }
 
 function renderCrumbs(node) {
@@ -220,52 +232,16 @@ function linkTitle(from, to, edges) {
   return `${from.name} → ${to.name}: ${plural(edges.length, "link")}`;
 }
 
-function containerScene(container) {
-  const graph = app.graph;
-  const level = graph.level(container);
-  const nodes = level.children.map((child) => sceneNode(child));
-  const links = level.links.map((item) => ({
+// Links of one level of the galaxy: between its parts and (with "Okolí") to the rest of the project.
+function levelLinks(container) {
+  const level = app.graph.level(container);
+  const record = (item, outside) => ({
     key: `${item.from.id}>${item.to.id}`, from: item.from.id, to: item.to.id, count: item.edges.length, guess: item.guess,
-    edges: item.edges, title: linkTitle(item.from, item.to, item.edges),
-  }));
-  const hidden = { top: 0, bottom: 0 };
-  if (app.showOutside && level.outside.length) {
-    const outside = new Map();
-    const inner = new Set(level.children);
-    for (const item of level.outside) {
-      const other = inner.has(item.from) ? item.to : item.from;
-      const record = outside.get(other) || { node: other, incoming: 0, outgoing: 0, items: [] };
-      if (inner.has(item.from)) record.outgoing += item.edges.length;
-      else record.incoming += item.edges.length;
-      record.items.push(item);
-      outside.set(other, record);
-    }
-    const rails = { top: [], bottom: [] };
-    for (const record of outside.values()) rails[record.incoming >= record.outgoing ? "top" : "bottom"].push(record);
-    for (const side of ["top", "bottom"]) {
-      rails[side].sort((a, b) => (b.incoming + b.outgoing) - (a.incoming + a.outgoing));
-      hidden[side] = Math.max(0, rails[side].length - RAIL_LIMIT);
-      for (const record of rails[side].slice(0, RAIL_LIMIT)) {
-        nodes.push(sceneNode(record.node, { ghost: true, rail: side }));
-        for (const item of record.items) {
-          links.push({
-            key: `${item.from.id}>${item.to.id}`, from: item.from.id, to: item.to.id, count: item.edges.length,
-            guess: item.guess, edges: item.edges, title: linkTitle(item.from, item.to, item.edges),
-          });
-        }
-      }
-    }
-  }
-  const more = (count) => (count ? ` (dalších ${count} je v seznamu vpravo)` : "");
-  return {
-    nodes,
-    links,
-    labels: {
-      top: `Okolí, které tuto úroveň používá${more(hidden.top)}`,
-      bottom: `Okolí, které tato úroveň používá${more(hidden.bottom)}`,
-      loose: "Bez vazeb na této úrovni",
-    },
-  };
+    edges: item.edges, title: linkTitle(item.from, item.to, item.edges), outside,
+  });
+  const links = level.links.map((item) => record(item, false));
+  if (app.showOutside) links.push(...level.outside.map((item) => record(item, true)));
+  return links;
 }
 
 function leafScene(node) {
@@ -338,10 +314,10 @@ function relationList(title, items, empty) {
 
 // A node from a list: when it is on the current map it is selected there, otherwise the map moves to it.
 function travel(node) {
-  const onMap = map.nodeEls && map.nodeEls.has(node.id) && !document.body.classList.contains("mode-code");
+  const onMap = galaxy.has(node.id) && !document.body.classList.contains("mode-code");
   if (onMap) {
-    map.pick(node.id);
-    map.reveal(node.id);
+    galaxy.pick(node.id);
+    galaxy.reveal(node.id);
   } else if (isLeaf(node)) {
     go(node.id);
   } else {
@@ -615,10 +591,10 @@ function bind() {
       el("p", { text: "Toto okno lze zavřít." })));
     window.close();     // works in the application's own window; a browser tab stays with the message
   });
-  $("zoom-in").addEventListener("click", () => map.zoomBy(1.25));
-  $("zoom-out").addEventListener("click", () => map.zoomBy(0.8));
-  $("zoom-fit").addEventListener("click", () => map.fit(true));
-  $("toggle-all-links").addEventListener("change", (event) => map.showAllLinks(event.target.checked));
+  const view = () => (document.body.classList.contains("mode-code") ? map : galaxy);
+  $("zoom-in").addEventListener("click", () => view().zoomBy(1.3));
+  $("zoom-out").addEventListener("click", () => view().zoomBy(1 / 1.3));
+  $("zoom-fit").addEventListener("click", () => view().fit(true));
   $("toggle-outside").addEventListener("change", (event) => {
     app.showOutside = event.target.checked;
     if (app.graph && document.body.classList.contains("mode-map")) render();

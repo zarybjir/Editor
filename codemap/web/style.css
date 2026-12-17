@@ -276,78 +276,44 @@ body.mode-code .toggle { display: none; }
 @keyframes signal { to { stroke-dashoffset: -19; } }
 @keyframes signal-guess { to { stroke-dashoffset: -12; } }
 .mlink.dim { opacity: .1; }
-.mlink.waits, .mlink-hit.waits { display: none; }
 .mlink-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; cursor: pointer; }
 .arrow-head { fill: var(--link); }
 .arrow-head.on { fill: var(--accent); }
 
-/* --- map in the space look: sky with stars, parts as neurons, links as synapses */
+/* --- galaxy: the levels of the project are drawn on a canvas (galaxy.js), always on a dark sky */
+
+.galaxy { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+body.mode-code .galaxy, body.no-project .galaxy { display: none; }
+body.mode-map .map-world { display: none; }
+body.mode-map .map { background: #03050d; }
+body.mode-map .map-tools { background: rgba(10, 14, 28, .82); border-color: #2a3558; color: #e8ecf8; color-scheme: dark; }
+
+/* --- surroundings of an open piece of code in the space look: plain plates, straight links */
 
 :root[data-theme="dark"] .map {
-  background-color: var(--map-bg);
-  background-image:
-    radial-gradient(1.2px 1.2px at 23px 41px, rgba(255, 255, 255, .85) 50%, transparent 52%),
-    radial-gradient(1px 1px at 131px 17px, rgba(200, 220, 255, .7) 50%, transparent 52%),
-    radial-gradient(1px 1px at 87px 119px, rgba(255, 255, 255, .55) 50%, transparent 52%),
-    radial-gradient(1.6px 1.6px at 61px 183px, rgba(190, 210, 255, .8) 50%, transparent 52%),
-    radial-gradient(1px 1px at 201px 97px, rgba(255, 235, 210, .6) 50%, transparent 52%),
-    radial-gradient(1px 1px at 143px 209px, rgba(255, 255, 255, .45) 50%, transparent 52%),
-    radial-gradient(2px 2px at 307px 71px, rgba(215, 225, 255, .75) 50%, transparent 52%),
-    radial-gradient(1px 1px at 19px 271px, rgba(255, 255, 255, .5) 50%, transparent 52%),
-    radial-gradient(1.2px 1.2px at 283px 233px, rgba(255, 220, 235, .55) 50%, transparent 52%),
-    radial-gradient(ellipse 55% 45% at 15% 10%, rgba(92, 66, 200, .26), transparent 70%),
-    radial-gradient(ellipse 50% 45% at 88% 85%, rgba(18, 128, 160, .2), transparent 70%),
-    radial-gradient(ellipse 38% 32% at 72% 18%, rgba(190, 70, 140, .1), transparent 70%);
-  background-size:
-    157px 157px, 157px 157px, 157px 157px, 223px 223px, 223px 223px, 223px 223px,
-    311px 311px, 311px 311px, 311px 311px, 100% 100%, 100% 100%, 100% 100%;
+  background: radial-gradient(ellipse 70% 60% at 15% 5%, rgba(58, 42, 140, .28), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 95% 95%, rgba(12, 90, 120, .24), transparent 70%), #03050d;
 }
 :root[data-theme="dark"] .mnode {
-  padding: 0 14px 0 9px; gap: 10px; border-radius: 31px;
-  background: linear-gradient(180deg, rgba(24, 33, 64, .94), rgba(11, 16, 34, .94));
-  border: 1px solid color-mix(in srgb, var(--kind) 42%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 20px -6px color-mix(in srgb, var(--kind) 70%, transparent);
+  background: rgba(9, 13, 28, .92); border: 1px solid color-mix(in srgb, var(--kind) 38%, #1a2140);
+  border-left: 3px solid var(--kind); border-radius: 6px; box-shadow: none;
 }
-:root[data-theme="dark"] .mnode:hover {
-  transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 26px -4px color-mix(in srgb, var(--kind) 85%, transparent);
-}
-:root[data-theme="dark"] .mn-icon {
-  width: 42px; height: 42px; place-items: center; border-radius: 50%; color: #060a18;
-  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--kind) 55%, #ffffff), var(--kind) 48%,
-    color-mix(in srgb, var(--kind) 45%, #050814) 100%);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kind) 65%, transparent);
-}
-:root[data-theme="dark"] .mnode.selected {
-  outline: none; border-color: var(--kind);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--kind) 75%, #ffffff), 0 0 34px -2px var(--kind);
-}
+:root[data-theme="dark"] .mnode:hover { transform: none; border-color: var(--kind); box-shadow: none; }
+:root[data-theme="dark"] .mnode.selected { outline: 1.5px solid #ffffff; outline-offset: 2px; }
 :root[data-theme="dark"] .mnode.near { border-color: var(--kind); }
-:root[data-theme="dark"] .mnode.dim { opacity: .25; }
-:root[data-theme="dark"] .mnode.ghost {
-  background: rgba(11, 16, 34, .7); border-style: dashed; box-shadow: none;
-}
-:root[data-theme="dark"] .mnode.ghost .mn-icon { box-shadow: none; opacity: .8; }
+:root[data-theme="dark"] .mnode.dim { opacity: .3; }
+:root[data-theme="dark"] .mnode.ghost { background: rgba(9, 13, 28, .6); border-style: solid; }
 :root[data-theme="dark"] .mnode.focus {
-  border-width: 1.5px; border-color: var(--kind);
-  background: linear-gradient(180deg, rgba(34, 46, 88, .96), rgba(16, 23, 48, .96));
-  animation: breathe 3.2s ease-in-out infinite;
+  background: color-mix(in srgb, var(--kind) 14%, #070b18); border-color: var(--kind); border-width: 1px 1px 1px 3px;
+  box-shadow: 0 0 0 1px var(--kind), 0 0 28px -6px var(--kind);
 }
-@keyframes breathe {
-  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--kind) 70%, #ffffff), 0 0 22px -4px var(--kind); }
-  50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--kind) 70%, #ffffff), 0 0 40px 0 var(--kind); }
-}
-:root[data-theme="dark"] .mlink { stroke: var(--link); opacity: .6; }
-:root[data-theme="dark"] .mlink.on, :root[data-theme="dark"] .mlink.hover {
-  stroke: #a9d4ff; opacity: 1; filter: drop-shadow(0 0 4px rgba(125, 180, 255, .9));
-}
-:root[data-theme="dark"] .mlink.dim { opacity: .09; }
-:root[data-theme="dark"] .arrow-head.on { fill: #a9d4ff; }
-:root[data-theme="dark"] .map-label { color: #8fa0cc; text-shadow: 0 0 8px #050814, 0 0 2px #050814; }
-:root[data-theme="dark"] .map-tools { background: rgba(14, 20, 36, .88); }
-@media (prefers-reduced-motion: reduce) {
-  .mlink.on, :root[data-theme="dark"] .mnode.focus { animation: none; }
-}
+:root[data-theme="dark"] .mlink { stroke: #7f9be0; opacity: .6; }
+:root[data-theme="dark"] .mlink.on, :root[data-theme="dark"] .mlink.hover { stroke: #cfe6ff; opacity: 1; }
+:root[data-theme="dark"] .mlink.dim { opacity: .12; }
+:root[data-theme="dark"] .arrow-head { fill: #7f9be0; }
+:root[data-theme="dark"] .arrow-head.on { fill: #cfe6ff; }
+:root[data-theme="dark"] .map-label { color: #8fa0cc; }
+@media (prefers-reduced-motion: reduce) { .mlink.on { animation: none; } }
 
 /* --- side panel: information about a part */
 

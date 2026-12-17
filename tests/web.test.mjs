@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { Graph, plural } from "../codemap/web/graph.js";
 import { indentUnit, lineHelp } from "../codemap/web/guide.js";
 import { literalSource, literals, render, tokenize } from "../codemap/web/highlight.js";
-import { BOX, layout, linkPath, separate, shortcuts } from "../codemap/web/layout.js";
+import { distanceToSegment, place, segment } from "../codemap/web/galaxylayout.js";
+import { BOX, layout, linkPath, separate } from "../codemap/web/layout.js";
 
 const ids = (count) => Array.from({ length: count }, (_, index) => ({ id: `n${index}` }));
 
@@ -70,25 +71,51 @@ test("separate keeps order and distance", () => {
   assert.deepEqual(placed, [-10, 0, 10]);
 });
 
-test("linkPath goes around boxes in the rows between its ends", () => {
+test("linkPath is a straight line from edge to edge", () => {
   const from = { x: 0, y: 0, w: 200, h: 60 };
-  const middle = { x: 0, y: 120, w: 200, h: 60 };
-  const to = { x: 0, y: 240, w: 200, h: 60 };
-  const numbers = linkPath(from, to, [from, middle, to]).match(/-?\d+(\.\d+)?/g).map(Number);
-  let crosses = false;
-  for (let index = 0; index + 1 < numbers.length; index += 2) {
-    const [x, y] = [numbers[index], numbers[index + 1]];
-    if (x > middle.x && x < middle.x + middle.w && y > middle.y && y < middle.y + middle.h) crosses = true;
-  }
-  assert.equal(crosses, false);
-  assert.match(linkPath(from, to, [from, to]), /^M/);
+  const to = { x: 300, y: 200, w: 200, h: 60 };
+  const path = linkPath(from, to);
+  assert.match(path, /^M[\d.,-]+ L[\d.,-]+$/);
+  const [x1, y1, x2, y2] = path.match(/-?\d+(\.\d+)?/g).map(Number);
+  assert.ok(y1 === 60 && x1 > 100 && x1 < 200, "starts on the bottom edge of the first box");
+  assert.ok(y2 < 200 && y2 > 190 && x2 > 300, "ends just above the second box");
+  assert.equal(linkPath(from, from), "");
 });
 
-test("shortcuts: only links that have another way down", () => {
-  const boxes = new Map([["a", { y: 0 }], ["b", { y: 100 }], ["c", { y: 200 }]]);
-  const links = [{ key: "ab", from: "a", to: "b" }, { key: "bc", from: "b", to: "c" }, { key: "ac", from: "a", to: "c" },
-    { key: "ca", from: "c", to: "a" }];
-  assert.deepEqual([...shortcuts(links, boxes)], ["ac"]);
+function tree(counts, depth = 0, name = "n") {
+  const node = { id: name, start: 1, end: 5 + depth, children: [] };
+  if (depth < counts.length) {
+    for (let index = 0; index < counts[depth]; index += 1) node.children.push(tree(counts, depth + 1, `${name}.${index}`));
+  }
+  return node;
+}
+
+test("galaxy: parts lie inside their system and do not overlap", () => {
+  for (const counts of [[1], [2], [5, 3], [23, 9, 4], [60], [3, 1, 40]]) {
+    const root = place(tree(counts));
+    const stack = [root];
+    while (stack.length) {
+      const node = stack.pop();
+      const kids = node.children;
+      for (let a = 0; a < kids.length; a += 1) {
+        const one = kids[a];
+        assert.ok(Math.hypot(one.gx - node.gx, one.gy - node.gy) + one.gr <= node.gr + 1e-9, `${one.id} inside ${node.id}`);
+        for (let b = a + 1; b < kids.length; b += 1) {
+          const two = kids[b];
+          assert.ok(Math.hypot(one.gx - two.gx, one.gy - two.gy) >= one.gr + two.gr - 1e-9, `${one.id} overlaps ${two.id}`);
+        }
+        stack.push(one);
+      }
+    }
+  }
+});
+
+test("galaxy: a link is a straight segment between the edges of two discs", () => {
+  const line = segment(0, 0, 10, 100, 0, 20);
+  assert.deepEqual([line.x1, line.y1, line.x2, line.y2, line.length], [10, 0, 80, 0, 70]);
+  assert.equal(segment(0, 0, 10, 15, 0, 10), null);
+  assert.equal(distanceToSegment(45, 5, line), 5);
+  assert.equal(distanceToSegment(0, 0, line), 10);
 });
 
 test("highlight: tokens and safe HTML", () => {

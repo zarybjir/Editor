@@ -23,19 +23,21 @@ Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone 
 
 ## Jak se s mapou pracuje
 
-1. **Mapa ukazuje vždy jednu úroveň.** Nejdřív složky, v nich soubory, v souboru třídy a funkce.
+Celý projekt je jedna galaxie. Složka je soustava souborů, soubor soustava tříd a funkcí; barva tělesa
+říká, o jaký druh části jde (legenda je v Nápovědě).
+
+1. **Úrovněmi se prolétá.** Kolečko myši přibližuje a oddaluje. Hluboké přiblížení do soustavy do ní
+   vstoupí, oddálení z ní vystoupí. Tažením se mapa posouvá.
 2. **Kliknutí část vybere** – vpravo se ukáže popis a seznam „používá“ / „je používáno z“.
-   **Druhé kliknutí (nebo dvojklik) část otevře** a mapa sestoupí o úroveň níž.
-3. **Šipka vede od části, která používá, k části, která je používána.** Kliknutí na šipku vypíše
-   konkrétní řádky, kde k použití dochází. Čárkovaná šipka je odhad podle názvu.
-4. **Okolí** (přepínač vpravo nahoře) přidá části mimo zobrazenou úroveň, se kterými je propojená.
-   U husté mapy se šipky, které jen zkracují cestu přes jinou část, ukážou až po výběru části
-   (nebo přepínačem **Všechny šipky**).
-5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“, klávesa Esc i tlačítko Zpět.
+   **Druhé kliknutí (nebo dvojklik) do části vletí**; u funkce nebo hodnoty otevře její kód.
+3. **Paprsek vede od části, která používá, k části, která je používána**, a světlo po něm běží stejným
+   směrem. Kliknutí na paprsek vypíše konkrétní řádky, kde k použití dochází. Čárkovaný paprsek je
+   odhad podle názvu.
+4. **Okolí** (přepínač vpravo nahoře) přidá paprsky k částem mimo zobrazenou úroveň. Jsou slabé,
+   dokud se nevybere část, které se týkají.
+5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“, klávesa Esc i oddálení kolečkem.
 6. **Hledání** (klávesa `/`) najde části podle názvu i podle textu v kódu. Kdo chce změnit nápis,
    který vidí v programu, napíše ho do hledání a dostane se přímo na místo, odkud se bere.
-
-Mapou se pohybuje tažením myší, kolečko přibližuje.
 
 ## Jak se upravuje kód
 
@@ -70,8 +72,8 @@ Velký soubor se na mapě dělí na oddíly podle komentářů typu `# ---- náz
 
 ## Vzhled
 
-Výchozí vzhled je „vesmír“: části kódu jako svítící neurony, vazby jako spoje mezi nimi; po vybrané
-vazbě běží signál ve směru od používající části k používané. Tlačítko s měsícem přepíná na světlý vzhled.
+Mapa je vždy vesmír na tmavém nebi. Tlačítko s měsícem přepíná jen okolní panely mezi tmavým
+a světlým vzhledem.
 
 ## Kde jsou data
 

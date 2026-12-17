@@ -18,23 +18,39 @@ async function main() {
     await page.screenshot({ path: `${out}/${name}.png` });
     console.log("saved", name);
   };
-  const node = (name) => page.locator(".mnode", { has: page.locator(".mn-name", { hasText: new RegExp(`^${name}$`) }) }).first();
+  // The map is a canvas: a body is clicked at the position the application reports for it.
+  const body = async (id) => {
+    await page.waitForFunction(() => window.mapaGalaxy && !window.mapaGalaxy.flight && window.mapaGalaxy.focus);
+    await page.waitForTimeout(120);
+    const at = await page.evaluate((nodeId) => {
+      const view = window.mapaGalaxy;
+      const found = view.graph.node(nodeId);
+      const rect = view.canvas.getBoundingClientRect();
+      return { x: rect.left + view.sx(found.gx), y: rect.top + view.sy(found.gy) };
+    }, id);
+    await page.mouse.click(at.x, at.y);
+  };
+  const level = (id) => page.waitForFunction((nodeId) => window.mapaGalaxy.focus && window.mapaGalaxy.focus.id === nodeId, id);
   const steps = (process.argv[5] || "").split(",").filter(Boolean);
   const wants = (name) => !steps.length || steps.includes(name);
 
   await page.goto(url);
-  await page.waitForSelector(".mnode");
+  await page.waitForSelector("canvas.galaxy");
+  await page.waitForFunction(() => window.mapaGalaxy && window.mapaGalaxy.focus);
   if (wants("project")) await shot("01-project");
-  await node("obchod").click();
+  await body("dir:obchod");
   if (wants("project")) await shot("02-selected");
-  await node("obchod").click();
-  await page.waitForSelector(".mnode .mn-name:text-is('kosik.py')");
+  await body("dir:obchod");
+  await level("dir:obchod");
+  await page.waitForTimeout(900);
   if (wants("folder")) await shot("03-folder");
-  await node("kosik.py").dblclick();
-  await page.waitForSelector(".mnode .mn-name:text-is('Kosik')");
+  await body("obchod/kosik.py");
+  await body("obchod/kosik.py");
+  await level("obchod/kosik.py");
+  await page.waitForTimeout(900);
   if (wants("file")) await shot("04-file");
-  await page.locator(".mlink-hit").first().click({ force: true });
-  if (wants("file")) await shot("05-link");
+  await body("obchod/kosik.py::radky_kosiku");
+  if (wants("file")) await shot("05-selected-part");
   await page.goto(`${url}#/${encodeURIComponent("obchod/ceny.py::sleva_pro")}`);
   await page.waitForSelector(".ce-input");
   if (wants("code")) await shot("06-function");
@@ -58,7 +74,8 @@ async function main() {
   await page.keyboard.press("Escape");
   await page.locator("#btn-theme").click();
   await page.goto(`${url}#/${encodeURIComponent("obchod/kosik.py::Kosik")}`);
-  await page.waitForSelector(".mnode .mn-name:text-is('pridej')");
+  await level("obchod/kosik.py::Kosik");
+  await page.waitForTimeout(900);
   if (wants("light")) await shot("11-light-class");
   await page.locator("#btn-theme").click();
   console.log(problems.length ? `PROBLEMS:\n${problems.join("\n")}` : "no console errors");

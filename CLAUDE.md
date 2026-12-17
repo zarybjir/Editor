@@ -45,14 +45,18 @@ v režimu `--app`), záložně v prohlížeči.
 - `codemap/textio.py` – čtení a zápis textu se zachováním kódování, BOM a konců řádků; atomický zápis.
 - `codemap/model.py`, `languages.py`, `settings.py` – datové typy, tabulky přípon, nastavení aplikace.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
-- `codemap/web/layout.js` – rozmístění boxů do řad, trasy šipek, `shortcuts` (šipky zkracující cestu).
-  Čistý výpočet bez DOM, testovaný v `tests/web.test.mjs`.
-- `codemap/web/mapview.js` – mapa na obrazovce (posun, přiblížení, výběr, zvýraznění).
+- `codemap/web/galaxylayout.js` – poloha každé části v galaxii: část s obsahem je soustava, její části
+  leží na oběžných drahách a jsou zmenšené do jejího místa (`systemRadius`). Čistý výpočet, testovaný.
+- `codemap/web/galaxy.js` – `GalaxyView`: vykreslení na plátno (nebe, prach galaxie, soustavy, tělesa,
+  rovné paprsky se signálem, popisky), kamera a průlet mezi úrovněmi, výběr myší.
+- `codemap/web/layout.js`, `mapview.js` – okolí otevřeného kódu (kdo ho používá / co používá) jako
+  destičky v řadách s rovnými šipkami; zobrazuje se jen vedle editoru.
 - `codemap/web/editor.js`, `highlight.js`, `guide.js`, `codepanel.js` – editor (textarea nad obarveným
   textem), obarvení a hodnoty z kódu, vysvětlení řádku a pravidla jazyka, panel s kódem a ukládáním.
-- `codemap/web/app.js` – stav stránky, adresa `#/<id>?file=1&line=N`, sestavení scén pro mapu, hledání.
+- `codemap/web/app.js` – stav stránky, adresa `#/<id>?file=1&line=N`, vazby úrovně pro galaxii, hledání.
 - `codemap/web/panels.js`, `ui.js`, `api.js` – dialogy (projekt, změny, historie, nápověda), prvky, volání serveru.
-- `codemap/web/style.css` – vzhled; barvy jen jako proměnné nahoře (vesmír = `data-theme="dark"`, výchozí).
+- `codemap/web/style.css` – vzhled panelů; barvy jen jako proměnné nahoře (`data-theme="dark"` je výchozí).
+  Barvy těles galaxie jsou v `galaxy.js` (`COLOR`), mapa je vždy tmavá.
 - `examples/obchod` – ukázkový projekt; používají ho testy i kontrola vzhledu.
 - `tests/` – `test_analysis.py`, `test_project.py`, `web.test.mjs`, `ui_check.js`.
 
@@ -68,13 +72,16 @@ v režimu `--app`), záložně v prohlížeči.
   nese kód zapsaný do stránky. Cesty jdou přes `Project.absolute` (nic mimo složku projektu).
   Nová cesta rozhraní musí tato pravidla dodržet.
 - **Mapa nesmí lhát.** Vazba, kterou rozbor jen odhaduje podle názvu, má příznak `guess` (čárkovaná,
-  štítek „pravděpodobně“). Skryté šipky (zkracující cestu) se vždy ukážou po výběru části a všechny
-  vazby jsou v seznamu vpravo.
+  štítek „pravděpodobně“). Všechny vazby části jsou v seznamu vpravo, i když paprsek míří mimo obraz.
 - **Identifikátory uzlů** jsou součást adresy stránky i souboru poznámek: `/` projekt, `dir:cesta`
   složka, `cesta` soubor, `cesta::§N` oddíl, `cesta::Třída.metoda` část kódu. Neměnit bez převodu poznámek.
 - **Historie je mimo projekt** (`~/.mapa-kodu`), poznámky v projektu (`.mapa-kodu.json`).
-- **Rozmístění mapy:** část, která používá jinou, je nad ní; okolí nahoře (kdo používá) a dole (co je
-  používáno); části bez vazeb úplně dole. Velká mapa se nezmenšuje pod čitelnou velikost.
+- **Mapa je jedna galaxie** s pevnými polohami: stejná část je vždy na stejném místě, úrovně se mění
+  průletem kamery (kliknutím nebo kolečkem), ne překreslením jiného schématu. Vazby jsou rovné paprsky
+  od okraje k okraji tělesa; směr ukazuje hrot a běžící světlo.
+- **Vzhled mapy nesmí být obecný „AI“ styl** (zaoblené karty se září, přechody bez významu). Každý
+  prvek má význam: velikost = rozsah kódu, barva = druh části, dráha = příslušnost k soustavě.
+- Vedle editoru se okolí kódu kreslí schematicky (nahoře kdo používá, dole co je používáno).
 - Rozbor souboru nesmí vyhodit výjimku kvůli obsahu souboru: chyba se uloží do `FileInfo.problem`
   a soubor se ukáže jako celek.
 - Nový jazyk se složenými závorkami = záznam v `braces.SPECS` + přípona v `languages.py` + test.
@@ -88,7 +95,7 @@ v režimu `--app`), záložně v prohlížeči.
 - Python: typové anotace u veřejných funkcí, řádky do 120 znaků, žádné globální stavy mimo `App`.
 - JavaScript: moduly ES, `const`/`let`, žádné knihovny; DOM se staví pomocí `ui.el`.
   Text od uživatele a z kódu nikdy přes `innerHTML` (jen `text` nebo `highlight.render`, který escapuje).
-- CSS: barvy jen přes proměnné v `:root`; vzhled „vesmír“ má vlastní blok pro mapu.
+- CSS: barvy jen přes proměnné v `:root`.
 - Každá oprava chyby má test, který by chybu zachytil.
 
 ## Otevřené body

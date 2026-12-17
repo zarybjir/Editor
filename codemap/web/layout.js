@@ -260,109 +260,21 @@ export function separate(wish, gap) {
   return result;
 }
 
-// Curve of a link between two boxes; the arrow points at `to`.
-// `others` are all boxes of the map: the curve passes the rows in between through free gaps.
-export function linkPath(from, to, others = []) {
-  const fromX = from.x + from.w / 2;
-  const toX = to.x + to.w / 2;
-  const downward = to.y >= from.y + from.h;
-  const upward = to.y + to.h <= from.y;
-  if (!downward && !upward) {
-    // same row: an arc above the boxes
-    const startX = fromX < toX ? from.x + from.w : from.x;
-    const endX = fromX < toX ? to.x - 3 : to.x + to.w + 3;
-    const midY = from.y + from.h / 2;
-    const lift = Math.min(60, 18 + Math.abs(endX - startX) * 0.2);
-    return `M${startX},${midY} C${round(startX + (endX - startX) * 0.25)},${round(midY - lift)} `
-      + `${round(startX + (endX - startX) * 0.75)},${round(midY - lift)} ${endX},${midY}`;
-  }
-  // a link back up runs a little to the right, next to a possible link down between the same boxes
-  const side = upward ? from.w * 0.18 : 0;
-  const shift = clamp((toX - fromX) * 0.12, -from.w * 0.32, from.w * 0.32);
-  const start = { x: fromX + shift + side, y: downward ? from.y + from.h : from.y };
-  const end = { x: toX - shift + side, y: downward ? to.y - 3 : to.y + to.h + 3 };
-  const points = [start, ...detour(start, end, others), end];
-  let d = `M${round(start.x)},${round(start.y)}`;
-  for (let index = 1; index < points.length; index += 1) {
-    const a = points[index - 1];
-    const b = points[index];
-    if (a.x === b.x) {
-      d += ` L${round(b.x)},${round(b.y)}`;
-    } else {
-      const bend = (b.y - a.y) * 0.5;
-      d += ` C${round(a.x)},${round(a.y + bend)} ${round(b.x)},${round(b.y - bend)} ${round(b.x)},${round(b.y)}`;
-    }
-  }
-  return d;
-}
-
-// Keys of links that only shorten a path leading through other boxes (A uses C, and also A uses B
-// which uses C). A dense map can hide them and stay truthful about what depends on what.
-// links: [{key, from, to}], boxes: Map(id -> {y}) from `layout`.
-export function shortcuts(links, boxes) {
-  const below = new Map();
-  const downward = [];
-  for (const link of links) {
-    const from = boxes.get(link.from);
-    const to = boxes.get(link.to);
-    if (!from || !to || from.y >= to.y) continue;
-    downward.push(link);
-    if (!below.has(link.from)) below.set(link.from, new Set());
-    below.get(link.from).add(link.to);
-  }
-  const found = new Set();
-  for (const link of downward) {
-    const seen = new Set();
-    const stack = [...below.get(link.from)].filter((id) => id !== link.to);
-    while (stack.length) {
-      const at = stack.pop();
-      if (at === link.to) {
-        found.add(link.key);
-        break;
-      }
-      if (seen.has(at) || boxes.get(at).y >= boxes.get(link.to).y) continue;
-      seen.add(at);
-      for (const next of below.get(at) || []) stack.push(next);
-    }
-  }
-  return found;
-}
-
-// Points through which a link passes the rows between its two ends without crossing a box.
-function detour(start, end, others) {
-  const low = Math.min(start.y, end.y);
-  const high = Math.max(start.y, end.y);
-  const bands = new Map();
-  for (const item of others) {
-    if (item.y <= low || item.y + item.h >= high) continue;
-    if (!bands.has(item.y)) bands.set(item.y, []);
-    bands.get(item.y).push(item);
-  }
-  const direction = end.y > start.y ? 1 : -1;
-  const pad = 10;
-  const points = [];
-  let last = start;
-  for (const top of [...bands.keys()].sort((a, b) => (a - b) * direction)) {
-    const band = bands.get(top);
-    const bottom = top + band[0].h;
-    const middle = (top + bottom) / 2;
-    let x = last.x + (end.x - last.x) * ((middle - last.y) / (end.y - last.y));
-    const blocking = band.find((item) => x > item.x - pad && x < item.x + item.w + pad);
-    if (blocking) {
-      const left = blocking.x - 13;
-      const right = blocking.x + blocking.w + 13;
-      x = Math.abs(x - left) <= Math.abs(x - right) ? left : right;
-    }
-    const entry = { x, y: direction > 0 ? top - 8 : bottom + 8 };
-    const exit = { x, y: direction > 0 ? bottom + 8 : top - 8 };
-    points.push(entry, exit);
-    last = exit;
-  }
-  return points;
-}
-
-function clamp(value, low, high) {
-  return Math.max(low, Math.min(high, value));
+// Straight link between two boxes, from edge to edge; the arrow points at `to`.
+export function linkPath(from, to) {
+  const ax = from.x + from.w / 2;
+  const ay = from.y + from.h / 2;
+  const bx = to.x + to.w / 2;
+  const by = to.y + to.h / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (!dx && !dy) return "";
+  // how far along the line the edge of a box is, seen from its centre
+  const reach = (box) => Math.min(dx ? box.w / 2 / Math.abs(dx) : Infinity, dy ? box.h / 2 / Math.abs(dy) : Infinity);
+  const start = reach(from);
+  const end = 1 - reach(to) - 4 / Math.hypot(dx, dy);
+  if (end <= start) return "";
+  return `M${round(ax + dx * start)},${round(ay + dy * start)} L${round(ax + dx * end)},${round(ay + dy * end)}`;
 }
 
 function round(value) {

@@ -1,6 +1,6 @@
 // The map on screen: boxes and arrows that can be moved, zoomed and clicked.
 
-import { layout, linkPath, shortcuts } from "./layout.js";
+import { layout, linkPath } from "./layout.js";
 import { el, icon } from "./ui.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -15,8 +15,6 @@ export class MapView {
     this.selected = null;
     this.selectedLink = null;
     this.hovered = null;
-    this.allLinks = false;
-    this.extra = new Set();
     this.world = el("div", { class: "map-world" });
     this.links = document.createElementNS(SVG, "svg");
     this.links.setAttribute("class", "map-links");
@@ -33,7 +31,7 @@ export class MapView {
   bind() {
     let drag = null;
     this.host.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest(".mnode, .map-tools")) return;
+      if (event.button !== 0 || event.target.closest(".mnode, .map-tools, .galaxy")) return;
       drag = { x: event.clientX, y: event.clientY, viewX: this.view.x, viewY: this.view.y, moved: false, link: event.target.closest(".mlink-hit") };
       this.host.setPointerCapture(event.pointerId);
     });
@@ -62,6 +60,7 @@ export class MapView {
     this.host.addEventListener("pointerup", end);
     this.host.addEventListener("pointercancel", end);
     this.host.addEventListener("wheel", (event) => {
+      if (event.target.closest(".galaxy")) return;
       event.preventDefault();
       const rect = this.host.getBoundingClientRect();
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0016));
@@ -184,9 +183,6 @@ export class MapView {
       railLabel(scene.labels.loose, placed.looseFrom);
     }
 
-    // in a dense map the links that only shorten a path wait until one of their ends is chosen
-    const dense = scene.links.length > 14 && scene.links.length > scene.nodes.length * 1.3;
-    this.extra = dense ? shortcuts(scene.links, placed.boxes) : new Set();
     const layer = this.links.querySelector(".link-layer");
     layer.replaceChildren();
     this.linkEls = new Map();
@@ -194,7 +190,7 @@ export class MapView {
       const from = placed.boxes.get(link.from);
       const to = placed.boxes.get(link.to);
       if (!from || !to) continue;
-      const d = linkPath(from, to, rows);
+      const d = linkPath(from, to);
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", d);
       path.setAttribute("class", `mlink${link.guess ? " guess" : ""}`);
@@ -217,11 +213,6 @@ export class MapView {
     this.touched = false;
     this.paint();
     this.fit();
-  }
-
-  showAllLinks(on) {
-    this.allLinks = on;
-    this.paint();
   }
 
   hover(id) {
@@ -260,9 +251,6 @@ export class MapView {
         near.add(link.from);
         near.add(link.to);
       }
-      const waits = this.extra.has(key) && !this.allLinks && !touches && !chosen;
-      path.classList.toggle("waits", waits);
-      hit.classList.toggle("waits", waits);
       path.classList.toggle("on", !!touches || chosen);
       path.classList.toggle("dim", !!(active || this.selectedLink) && !touches && !chosen);
     }
