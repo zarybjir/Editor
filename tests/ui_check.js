@@ -24,9 +24,9 @@ async function main() {
     await page.waitForTimeout(120);
     const at = await page.evaluate((nodeId) => {
       const view = window.mapaGalaxy;
-      const found = view.graph.node(nodeId);
+      const spot = view.spot(nodeId);
       const rect = view.canvas.getBoundingClientRect();
-      return { x: rect.left + view.sx(found.gx), y: rect.top + view.sy(found.gy) };
+      return { x: rect.left + spot.x, y: rect.top + spot.y };
     }, id);
     await page.mouse.click(at.x, at.y);
   };
@@ -39,18 +39,17 @@ async function main() {
   await page.waitForFunction(() => window.mapaGalaxy && window.mapaGalaxy.focus);
   if (wants("project")) await shot("01-project");
   await body("dir:obchod");
-  if (wants("project")) await shot("02-selected");
-  await body("dir:obchod");
   await level("dir:obchod");
   await page.waitForTimeout(900);
-  if (wants("folder")) await shot("03-folder");
-  await body("obchod/kosik.py");
+  if (wants("folder")) await shot("02-folder");
   await body("obchod/kosik.py");
   await level("obchod/kosik.py");
   await page.waitForTimeout(900);
-  if (wants("file")) await shot("04-file");
-  await body("obchod/kosik.py::radky_kosiku");
-  if (wants("file")) await shot("05-selected-part");
+  if (wants("file")) await shot("03-file");
+  await body("dir:obchod");
+  await level("dir:obchod");
+  await page.waitForTimeout(900);
+  if (wants("folder")) await shot("04-back");
   await page.goto(`${url}#/${encodeURIComponent("obchod/ceny.py::sleva_pro")}`);
   await page.waitForSelector(".ce-input");
   if (wants("code")) await shot("06-function");

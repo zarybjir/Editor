@@ -1,5 +1,6 @@
-// Positions of the whole project as one galaxy: every part is a disc, a part that contains others
-// carries them on orbits around its centre. Pure computation (no DOM), tested with `node --test`.
+// Positions on the map. `place` arranges what is inside every part (its points of code on orbits),
+// `scene` arranges one view: the chosen part on the left, what it breaks down into and what it is
+// linked with on the right. Pure computation (no DOM), tested with `node --test`.
 
 const FULL = Math.PI * 2;
 const GOLDEN = 2.399963;
@@ -91,6 +92,106 @@ export function place(root) {
     for (const kid of node.children || []) stack.push([kid, node.gx, node.gy, within]);
   }
   return root;
+}
+
+// Columns of discs filled from the top, biggest first. `unit` is pixels per unit of node.r.
+function columns(parts, unit, cap, height, labelled) {
+  const cols = [];
+  let col = null;
+  for (const node of parts) {
+    const r = Math.max(3, Math.min(cap, node.r * unit));
+    const h = 2 * r + (labelled ? 22 : 5);
+    const w = Math.max(2 * r, labelled ? 112 : 0) + (labelled ? 12 : 5);
+    if (!col || col.height + h > height) {
+      col = { cells: [], height: 0, width: 0 };
+      cols.push(col);
+    }
+    col.cells.push({ node, r, h });
+    col.height += h;
+    col.width = Math.max(col.width, w);
+  }
+  return { cols, width: cols.reduce((sum, item) => sum + item.width, 0) };
+}
+
+function pack(parts, x, y, width, height, cap) {
+  if (!parts.length) return [];
+  const sorted = parts.slice().sort((a, b) => b.r - a.r);
+  const biggest = sorted[0].r;
+  const search = (labelled) => {
+    let low = 0;
+    let high = cap / biggest;
+    for (let step = 0; step < 22; step += 1) {
+      const middle = (low + high) / 2;
+      if (columns(sorted, middle, cap, height, labelled).width <= width) low = middle;
+      else high = middle;
+    }
+    return low;
+  };
+  let labelled = true;
+  let unit = search(true);
+  if (unit * biggest < 8) {
+    labelled = false;
+    unit = Math.max(search(false), 3 / biggest);
+  }
+  const { cols } = columns(sorted, unit, cap, height, labelled);
+  const items = [];
+  let left = x;
+  for (const col of cols) {
+    let top = y + Math.max(0, (height - col.height) / 2);
+    for (const cell of col.cells) {
+      items.push({ key: cell.node.id, node: cell.node, role: "part", x: left + col.width / 2, y: top + cell.r, r: cell.r, label: labelled });
+      top += cell.h;
+    }
+    left += col.width;
+  }
+  return items;
+}
+
+// One view of the map, in pixels of a canvas `width` × `height`. From the left: the parts the chosen one
+// lies in (big, cut by the edge), the chosen part, and on the right its parts (middle), the parts that
+// use it (top) and the parts it uses (bottom). Nodes need `r` from `place`.
+// view: { focus, trail: [parent, grandparent, ...], parts: [node], usedBy: [node], uses: [node] }
+export function scene(view, width, height) {
+  const items = [];
+  const captions = [];
+  const R = Math.max(36, Math.min(170, height * 0.2, width * 0.14));
+  const strip = view.trail.length ? Math.max(44, width * 0.06) : 0;
+  const gap = Math.max(22, width * 0.03);
+  const fx = strip + gap + R;
+  const fy = height / 2 + 10;
+  items.push({ key: view.focus.id, node: view.focus, role: "focus", x: fx, y: fy, r: R });
+  view.trail.slice(0, 2).forEach((node, depth) => {
+    const r = R * (depth ? 4.2 : 2.5);
+    const edge = depth ? strip * 0.38 : strip;
+    items.push({ key: node.id, node, role: "trail", depth, x: edge - r, y: fy, r });
+  });
+  const x0 = fx + R + Math.max(40, width * 0.05);
+  const x1 = width - 14;
+  const top = 12;
+  const bottom = height - 10;
+  const band = Math.max(84, Math.min(124, height * 0.19));
+  const row = (nodes, role, y, spare) => {
+    const room = Math.max(1, Math.floor((x1 - x0 - spare) / 108));
+    nodes.slice(0, room).forEach((node, index) => {
+      items.push({ key: `${role}:${node.id}`, node, role, x: x0 + 54 + index * 108, y: y + 44, r: node.children && node.children.length ? 17 : 11, label: true });
+    });
+    captions.push({ role, x: x0, y, total: nodes.length, shown: Math.min(room, nodes.length) });
+  };
+  let partsTop = top;
+  let partsBottom = bottom;
+  if (view.usedBy.length) {
+    row(view.usedBy, "usedBy", top, 190);      // the buttons of the map are in the top right corner
+    partsTop += band;
+  }
+  if (view.uses.length) {
+    row(view.uses, "uses", bottom - band + 8, 0);
+    partsBottom -= band;
+  }
+  if (view.parts.length) {
+    captions.push({ role: "parts", x: x0, y: partsTop, total: view.parts.length, shown: view.parts.length });
+    items.push(...pack(view.parts, x0, partsTop + 24, x1 - x0, partsBottom - partsTop - 28, R * 0.55));
+  }
+  return { items, captions, focus: { x: fx, y: fy, r: R } };
 }
 
 // Straight link between two discs: from the edge of one to the edge of the other (null when they overlap).

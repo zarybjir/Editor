@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { Graph, plural } from "../codemap/web/graph.js";
 import { indentUnit, lineHelp } from "../codemap/web/guide.js";
 import { literalSource, literals, render, tokenize } from "../codemap/web/highlight.js";
-import { distanceToSegment, place, segment } from "../codemap/web/galaxylayout.js";
+import { distanceToSegment, place, scene, segment } from "../codemap/web/galaxylayout.js";
 import { BOX, layout, linkPath, separate } from "../codemap/web/layout.js";
 
 const ids = (count) => Array.from({ length: count }, (_, index) => ({ id: `n${index}` }));
@@ -105,6 +105,43 @@ test("galaxy: parts lie inside their system and do not overlap", () => {
           assert.ok(Math.hypot(one.gx - two.gx, one.gy - two.gy) >= one.gr + two.gr - 1e-9, `${one.id} overlaps ${two.id}`);
         }
         stack.push(one);
+      }
+    }
+  }
+});
+
+test("scene: the chosen part is on the left, smaller parts on the right, nothing overlaps", () => {
+  for (const counts of [[3], [23, 9], [60], [140, 2]]) {
+    const root = place(tree(counts));
+    const focus = root.children[0];
+    const others = root.children.slice(1, 9);
+    for (const [width, height] of [[1050, 750], [700, 480]]) {
+      const view = scene({ focus: root, trail: [], parts: root.children, usedBy: [], uses: [] }, width, height);
+      const chosen = view.items.find((item) => item.role === "focus");
+      const parts = view.items.filter((item) => item.role === "part");
+      assert.equal(parts.length, root.children.length);
+      for (const part of parts) {
+        assert.ok(part.x - part.r >= chosen.x + chosen.r, "a part lies to the right of the chosen one");
+        assert.ok(part.r < chosen.r, "a part is smaller than the chosen one");
+        assert.ok(part.y - part.r >= 0 && part.y + part.r <= height, "a part fits the height");
+      }
+      for (let a = 0; a < parts.length; a += 1) {
+        for (let b = a + 1; b < parts.length; b += 1) {
+          assert.ok(Math.hypot(parts[a].x - parts[b].x, parts[a].y - parts[b].y) >= parts[a].r + parts[b].r - 1e-6, "parts overlap");
+        }
+      }
+      const deep = scene({ focus, trail: [root], parts: focus.children, usedBy: others, uses: others }, width, height);
+      const back = deep.items.find((item) => item.role === "trail");
+      const inner = deep.items.find((item) => item.role === "focus");
+      assert.ok(back.r > inner.r && back.x < inner.x, "the part around is bigger and on the left");
+      assert.ok(back.x + back.r < inner.x - inner.r, "the way back does not cover the chosen part");
+      const linked = deep.items.filter((item) => item.role === "usedBy" || item.role === "uses");
+      assert.ok(linked.length > 0 && linked.every((item) => item.x - item.r > inner.x + inner.r));
+      const below = deep.items.filter((item) => item.role === "part");
+      for (const item of linked) {
+        for (const part of below) {
+          assert.ok(Math.hypot(item.x - part.x, item.y - part.y) >= item.r + part.r, "a linked part covers a part");
+        }
       }
     }
   }

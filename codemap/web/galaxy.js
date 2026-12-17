@@ -1,7 +1,8 @@
-// The whole project drawn as one galaxy on a canvas. A part that contains others is a system with
-// its parts on orbits; the camera flies between levels, links are straight beams with a moving signal.
+// The map on a canvas, read from the left: the parts the chosen one lies in, the chosen part, and on the
+// right what it breaks down into and what it is linked with. Choosing a part flies to it. Every point
+// of light is a real part of the code; links are straight beams with a moving signal.
 
-import { distanceToSegment, place, segment } from "./galaxylayout.js";
+import { distanceToSegment, place, scene, segment } from "./galaxylayout.js";
 import { KIND } from "./graph.js";
 
 const COLOR = {
@@ -9,8 +10,8 @@ const COLOR = {
   class: "#b99bff", function: "#ffb454", value: "#5fe39a", code: "#ff8fb8",
 };
 const SKY = "#03050d";
-const EXPAND = 190;          // a system bigger than this on screen shows its parts as bodies
-const FLIGHT = 750;         // milliseconds of a flight between levels
+const PACE = 150;           // milliseconds in which a flying body covers most of its way
+const CAPTION = { parts: "Části", usedBy: "Je používáno z", uses: "Používá" };
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 function rgba(hex, alpha) {
@@ -25,10 +26,8 @@ function mix(hex, other, share) {
   return `rgb(${part(16)}, ${part(8)}, ${part(0)})`;
 }
 
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
-
 export class GalaxyView {
-  // callbacks: onSelect(id | null), onOpen(id), onLink(link), onLevel(id), onJump(id), sub(node) -> text
+  // callbacks: onOpen(id), onLink(link), sub(node) -> text
   constructor(host, callbacks) {
     this.host = host;
     this.callbacks = callbacks;
@@ -37,20 +36,23 @@ export class GalaxyView {
     this.canvas.setAttribute("aria-label", "Mapa projektu");
     host.prepend(this.canvas);
     this.ctx = this.canvas.getContext("2d");
-    this.cam = { x: 0, y: 0, k: 10 };
+    this.cam = { x: 0, y: 0, k: 1 };
+    this.home = true;            // the camera returns to the whole view
     this.width = 0;
     this.height = 0;
     this.graph = null;
     this.focus = null;
-    this.trail = new Set();
+    this.view = null;
+    this.items = new Map();      // key -> body on the map, flying towards its place
+    this.captions = [];
     this.links = [];
     this.selected = null;
     this.selectedLink = null;
     this.hovered = null;
+    this.hoveredLink = null;
     this.hits = [];
-    this.areas = [];
-    this.flight = null;
-    this.touched = false;
+    this.flight = false;
+    this.last = 0;
     this.sprites = new Map();
     this.bind();
     new ResizeObserver(() => this.resize()).observe(host);
@@ -68,27 +70,65 @@ export class GalaxyView {
     this.root = graph.node("/");
     place(this.root);
     this.focus = null;
+    this.items.clear();
   }
 
-  // links: [{key, from, to, count, guess, outside, ...}] with node ids
-  show(container, { links = [], select = null, fly = true } = {}) {
-    const first = !this.focus;
-    this.focus = container;
-    this.trail = new Set(this.graph.trail(container));
-    this.links = links.map((link) => ({ ...link, a: this.graph.node(link.from), b: this.graph.node(link.to), line: null }))
-      .filter((link) => link.a && link.b);
+  // usedBy, uses: [{node, key, from, to, count, guess, ...}] – parts outside the chosen one, most linked first.
+  // links: the same records between two parts of the chosen one (shown for the part under the pointer).
+  show(focus, { usedBy = [], uses = [], links = [], select = null } = {}) {
+    this.focus = focus;
+    this.view = { focus, trail: this.graph.trail(focus).slice(0, -1).reverse(), parts: focus.children, usedBy, uses };
+    this.partLinks = links;
     this.selected = select;
     this.selectedLink = null;
     this.hovered = null;
-    if (fly) {
-      this.touched = false;
-      this.flyTo(this.fitOf(container), first);
+    this.hoveredLink = null;
+    this.home = true;
+    this.arrange();
+  }
+
+  // Gives every body its place in the view; bodies fly there from where they are now.
+  arrange() {
+    if (!this.view || !this.width) return;
+    const { view } = this;
+    const result = scene({ ...view, usedBy: view.usedBy.map((item) => item.node), uses: view.uses.map((item) => item.node) },
+      this.width, this.height);
+    this.captions = result.captions;
+    const origin = this.items.get(view.focus.id);
+    const seen = new Set();
+    const sizes = result.items.filter((item) => item.role === "part").map((item) => item.r);
+    const biggest = Math.max(1, ...sizes);
+    for (const target of result.items) {
+      seen.add(target.key);
+      let item = this.items.get(target.key);
+      if (!item) {
+        const from = origin && target.role !== "trail" ? origin : target;
+        item = { key: target.key, x: from.x, y: from.y, r: Math.min(from.r, target.r), alpha: 0 };
+        this.items.set(target.key, item);
+      }
+      Object.assign(item, { node: target.node, role: target.role, depth: target.depth || 0, label: !!target.label,
+        tx: target.x, ty: target.y, tr: target.r, gone: false,
+        shine: target.role === "part" ? 0.55 + 0.45 * (target.r / biggest) : 1 });      // a bigger whole is closer: brighter
     }
+    for (const item of this.items.values()) if (!seen.has(item.key)) item.gone = true;
+    const record = (link, a, b) => ({ ...link, a, b, line: null });
+    this.links = [
+      ...view.usedBy.map((link) => record(link, `usedBy:${link.node.id}`, view.focus.id)),
+      ...view.uses.map((link) => record(link, view.focus.id, `uses:${link.node.id}`)),
+    ].filter((link) => seen.has(link.a) && seen.has(link.b)).map((link) => ({ ...link, steady: true }))
+      .concat(this.partLinks.map((link) => record(link, link.from, link.to)).filter((link) => seen.has(link.a) && seen.has(link.b)));
   }
 
   has(id) {
-    const node = this.graph && this.graph.node(id);
-    return !!node && node.parentNode === this.focus;
+    const item = this.items.get(id);
+    return !!item && !item.gone;
+  }
+
+  // Screen position of a part (for tests): the part of the chosen one first, then a linked one.
+  spot(id) {
+    const item = [id, `usedBy:${id}`, `uses:${id}`].map((key) => this.items.get(key)).find((found) => found && !found.gone);
+    if (!item) return null;
+    return { x: this.sx(item.role === "trail" ? item.tx + item.tr - 14 : item.tx), y: this.sy(item.ty) };
   }
 
   // --- camera
@@ -98,97 +138,47 @@ export class GalaxyView {
     const height = this.host.clientHeight;
     if (!width || !height) return;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const first = !this.width;
     this.width = width;
     this.height = height;
     this.ratio = ratio;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    if (this.focus && !this.touched) this.flyTo(this.fitOf(this.focus), true);
+    if (this.home) this.cam = { x: width / 2, y: height / 2, k: 1 };
+    this.arrange();
+    if (first) this.settle();
   }
 
-  fitOf(node) {
-    const size = Math.min(this.width || 800, this.height || 600);
-    return { x: node.gx, y: node.gy, k: (size * 0.46) / node.gr };
-  }
-
-  flyTo(target, instant = false) {
-    if (instant || !this.width) {
-      this.cam = { ...target };
-      this.flight = null;
-      return;
-    }
-    this.flight = { from: { ...this.cam }, to: target, start: performance.now() };
+  // Puts everything to its place at once (the first view, no flight).
+  settle() {
+    for (const item of this.items.values()) Object.assign(item, { x: item.tx, y: item.ty, r: item.tr });
   }
 
   fit() {
-    if (!this.focus) return;
-    this.touched = false;
-    this.flyTo(this.fitOf(this.focus));
+    this.home = true;
   }
 
   zoomAt(sx, sy, factor) {
-    const k = Math.max(0.02, Math.min(1e9, this.cam.k * factor));
+    const k = Math.max(0.3, Math.min(12, this.cam.k * factor));
     const wx = this.cam.x + (sx - this.width / 2) / this.cam.k;
     const wy = this.cam.y + (sy - this.height / 2) / this.cam.k;
     this.cam = { k, x: wx - (sx - this.width / 2) / k, y: wy - (sy - this.height / 2) / k };
-    this.flight = null;
-    this.touched = true;
-    this.checkLevel();
+    this.home = false;
   }
 
   zoomBy(factor) {
     this.zoomAt(this.width / 2, this.height / 2, factor);
   }
 
-  // Zooming far out leaves the level, zooming deep into a system enters it.
-  checkLevel() {
-    const size = Math.min(this.width, this.height);
-    const focus = this.focus;
-    if (focus.gr * this.cam.k < size * 0.17 && focus.parentNode) {
-      this.callbacks.onLevel(focus.parentNode.id);
-      return;
-    }
-    for (const kid of focus.children) {
-      if (!kid.children.length || kid.gr * this.cam.k < size * 0.44) continue;
-      if (Math.hypot(kid.gx - this.cam.x, kid.gy - this.cam.y) < kid.gr) {
-        this.callbacks.onLevel(kid.id);
-        return;
-      }
-    }
-  }
-
-  // Moves the view to a part of the current level that is off screen or too small.
-  reveal(id) {
-    const node = this.graph.node(id);
-    if (!node) return;
-    const x = this.sx(node.gx);
-    const y = this.sy(node.gy);
-    const size = node.gr * this.cam.k;
-    if (x > 40 && y > 40 && x < this.width - 40 && y < this.height - 40 && size > 10) return;
-    this.touched = true;
-    this.flyTo({ x: node.gx, y: node.gy, k: Math.max(this.cam.k, 26 / node.gr) });
-  }
-
   sx(x) { return (x - this.cam.x) * this.cam.k + this.width / 2; }
 
   sy(y) { return (y - this.cam.y) * this.cam.k + this.height / 2; }
 
-  // --- selection
+  // --- pointer
 
   mark(id) {
     this.selected = id;
     this.selectedLink = null;
-  }
-
-  pick(id) {
-    this.mark(id);
-    this.callbacks.onSelect(id);
-  }
-
-  pickLink(link) {
-    this.selected = null;
-    this.selectedLink = link.key;
-    this.callbacks.onLink(link);
   }
 
   bodyAt(x, y) {
@@ -196,11 +186,7 @@ export class GalaxyView {
     for (const hit of this.hits) {
       if (Math.hypot(x - hit.x, y - hit.y) <= hit.r && (!best || hit.r < best.r)) best = hit;
     }
-    if (best) return best.node;
-    for (const area of this.areas) {
-      if (Math.hypot(x - area.x, y - area.y) <= area.r && (!best || area.r < best.r)) best = area;
-    }
-    return best ? best.node : null;
+    return best ? best.item : null;
   }
 
   linkAt(x, y) {
@@ -215,16 +201,6 @@ export class GalaxyView {
       }
     }
     return best;
-  }
-
-  clickBody(node, open) {
-    if (node.parentNode !== this.focus) {
-      this.callbacks.onJump(node.id);
-    } else if (open || this.selected === node.id) {
-      this.callbacks.onOpen(node.id);
-    } else {
-      this.pick(node.id);
-    }
   }
 
   bind() {
@@ -246,16 +222,17 @@ export class GalaxyView {
         const dy = event.clientY - drag.y;
         if (!drag.moved && Math.hypot(dx, dy) < 4) return;
         drag.moved = true;
-        this.flight = null;
-        this.touched = true;
+        this.home = false;
         this.cam = { k: drag.cam.k, x: drag.cam.x - dx / drag.cam.k, y: drag.cam.y - dy / drag.cam.k };
         canvas.style.cursor = "grabbing";
         return;
       }
-      const node = this.bodyAt(x, y);
-      this.hovered = node ? node.id : null;
-      this.hoveredLink = node ? null : this.linkAt(x, y);
-      canvas.style.cursor = node || this.hoveredLink ? "pointer" : "grab";
+      const item = this.bodyAt(x, y);
+      const node = item && item.node;
+      this.hovered = item ? item.key : null;
+      this.hoveredLink = item ? null : this.linkAt(x, y);
+      const target = item && item.role !== "focus";
+      canvas.style.cursor = target || this.hoveredLink ? "pointer" : "grab";
       canvas.title = node ? `${KIND[node.kind].one}: ${node.name}${node.desc ? `\n${node.desc}` : ""}`
         : this.hoveredLink ? this.hoveredLink.title || "" : "";
     });
@@ -266,24 +243,22 @@ export class GalaxyView {
       canvas.style.cursor = "grab";
       if (!wasClick) return;
       const [x, y] = point(event);
-      const node = this.bodyAt(x, y);
-      if (node) {
-        this.clickBody(node, false);
+      const item = this.bodyAt(x, y);
+      if (item) {
+        if (item.role !== "focus") this.callbacks.onOpen(item.node.id);
         return;
       }
       const link = this.linkAt(x, y);
-      if (link) this.pickLink(link);
-      else this.pick(null);
+      if (link) {
+        this.selectedLink = link.key;
+        this.callbacks.onLink(link);
+      }
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointerleave", () => {
       this.hovered = null;
       this.hoveredLink = null;
-    });
-    canvas.addEventListener("dblclick", (event) => {
-      const node = this.bodyAt(...point(event));
-      if (node && node.parentNode === this.focus) this.callbacks.onOpen(node.id);
     });
     canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
@@ -333,92 +308,76 @@ export class GalaxyView {
   frame(time) {
     if (!this.width) this.resize();
     if (!this.width) return;
-    if (this.flight) {
-      const t = Math.min(1, (performance.now() - this.flight.start) / FLIGHT);
-      const e = ease(t);
-      const { from, to } = this.flight;
-      const k = Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e);
-      // the point between both views moves evenly on screen, not in the world: no swing at the start
-      const share = from.k === to.k ? e : (1 / from.k - 1 / k) / (1 / from.k - 1 / to.k);
-      this.cam = { k, x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
-      if (t >= 1) this.flight = null;
+    const share = 1 - Math.exp(-Math.min(80, time - this.last || 16) / PACE);
+    this.last = time;
+    if (this.home) {
+      const cam = this.cam;
+      cam.x += (this.width / 2 - cam.x) * share;
+      cam.y += (this.height / 2 - cam.y) * share;
+      cam.k = Math.exp(Math.log(cam.k) * (1 - share));
     }
+    let moving = false;
+    for (const item of this.items.values()) {
+      if (item.gone) {
+        item.alpha -= item.alpha * share * 2.2;
+        if (item.alpha < 0.03) this.items.delete(item.key);
+        continue;
+      }
+      item.x += (item.tx - item.x) * share;
+      item.y += (item.ty - item.y) * share;
+      item.r += (item.tr - item.r) * share;
+      item.alpha += (1 - item.alpha) * share;
+      if (Math.abs(item.tx - item.x) + Math.abs(item.ty - item.y) + Math.abs(item.tr - item.r) > 0.6) moving = true;
+    }
+    this.flight = moving;
     const ctx = this.ctx;
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     this.drawSky();
-    this.bodies = [];
     this.labels = [];
     this.hits = [];
-    this.areas = [];
-    this.walk(this.root, false, time);
-    this.active = this.hovered || this.selected;
     this.near = new Set();
-    if (this.active) this.near.add(this.active);
+    if (this.hovered) this.near.add(this.hovered);
     for (const link of this.links) {
       link.on = link.key === this.selectedLink || link === this.hoveredLink
-        || (!!this.active && (link.from === this.active || link.to === this.active));
+        || (!!this.hovered && (link.a === this.hovered || link.b === this.hovered));
       if (link.on) {
-        this.near.add(link.from);
-        this.near.add(link.to);
+        this.near.add(link.a);
+        this.near.add(link.b);
       }
     }
+    const order = [...this.items.values()].sort((a, b) => b.r - a.r);
+    for (const item of order) if (item.role === "trail" || (item.gone && item.r > this.width)) this.drawBehind(item);
     this.drawLinks(time);
-    for (const body of this.bodies) this.drawBody(body, time);
+    for (const item of order) if (!(item.role === "trail" || (item.gone && item.r > this.width))) this.drawBody(item, time);
+    this.drawCaptions();
     this.drawLabels();
     ctx.globalAlpha = 1;
   }
 
-  expanded(node) {
-    return node.children.length > 0 && (this.trail.has(node) || node.gr * this.cam.k > EXPAND);
-  }
-
-  // Radius of what is drawn for the node (a body is smaller than the room it has on its orbit).
-  shown(node) {
-    const size = node.gr * this.cam.k;
-    return this.expanded(node) ? size : size * (node.children.length ? 0.72 : 0.6);
-  }
-
-  walk(node, within, time) {
-    const size = node.gr * this.cam.k;
-    const x = this.sx(node.gx);
-    const y = this.sy(node.gy);
-    if (x + size < -60 || y + size < -60 || x - size > this.width + 60 || y - size > this.height + 60) return;
-    if (size < 0.3) return;
-    if (!this.expanded(node)) {
-      this.bodies.push({ node, x, y, size, within });
-      return;
-    }
-    const ctx = this.ctx;
-    const color = COLOR[node.kind];
-    const onTrail = this.trail.has(node);
-    const isFocus = node === this.focus;
-    const strength = within || isFocus ? 1 : 0.45;
-    const passed = onTrail && !isFocus;      // a level the camera is already inside of: only its outline
-    if (node !== this.root && !passed) {
-      ctx.globalCompositeOperation = "lighter";
-      this.glow(color, x, y, size * 1.05, 0.2 * strength);
-      ctx.globalCompositeOperation = "source-over";
-    }
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 1;
-    for (const ring of node.grings) {
-      ctx.strokeStyle = rgba(color, 0.11 * strength);
-      ctx.beginPath();
-      ctx.arc(x, y, ring * this.cam.k, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = rgba(color, (isFocus ? 0.5 : 0.22) * strength);
-    ctx.lineWidth = isFocus ? 1.4 : 1;
+  // A part the chosen one lies in: a big disc cut by the left edge, the way back.
+  drawBehind(item) {
+    const { ctx } = this;
+    const color = COLOR[item.node.kind];
+    const x = this.sx(item.x);
+    const y = this.sy(item.y);
+    const r = item.r * this.cam.k;
+    const lit = this.hovered === item.key;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = item.alpha;
     ctx.beginPath();
-    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = mixHex(color);
+    ctx.fill();
+    ctx.strokeStyle = rgba(color, lit ? 1 : item.depth ? 0.3 : 0.6);
+    ctx.lineWidth = lit ? 2 : 1.2;
     ctx.stroke();
-    if (!onTrail) {
-      this.areas.push({ node, x, y, r: size });
-      this.labels.push({ text: node.name, x, y: y - size + 8, width: size * 1.5, strong: node.parentNode === this.focus,
-        alpha: strength, color, node, title: true, priority: size });
-      if (this.selected === node.id || this.hovered === node.id) this.ring(x, y, size + 5, color, time, this.selected === node.id);
+    if (item.gone) return;
+    this.hits.push({ item, x, y, r });
+    if (!item.depth) {
+      const text = `‹ ${item.node.name}`;
+      this.labels.push({ text, x: Math.max(x + r - 8, 12 + text.length * 7.4), y: y - 8, width: 200, strong: true, alpha: item.alpha,
+        color, title: true, align: "right", priority: 2e6 });
     }
-    for (const kid of node.children) this.walk(kid, within || isFocus, time);
   }
 
   ring(x, y, radius, color, time, chosen) {
@@ -437,60 +396,64 @@ export class GalaxyView {
     ctx.restore();
   }
 
-  drawBody(body, time) {
+  drawBody(item, time) {
     const { ctx } = this;
-    const { node, x, y, size, within } = body;
+    const { node } = item;
     const color = COLOR[node.kind];
-    const level = node.parentNode === this.focus;
-    const chosen = this.selected === node.id;
-    const lit = this.near.has(node.id);
-    let alpha = within ? 1 : 0.4;
-    alpha *= 0.5 + 0.5 * (node.gr / ((node.parentNode && node.parentNode.maxKid) || node.gr));      // a bigger whole is closer: brighter
-    if (this.active && level && !lit) alpha *= 0.4;
-    if (lit) alpha = 1;
-    const radius = Math.max(size * (node.children.length ? 0.72 : 0.6), level ? 5 : 0);
+    const x = this.sx(item.x);
+    const y = this.sy(item.y);
+    const radius = item.r * this.cam.k;
+    const focus = item.role === "focus";
+    const lit = this.near.has(item.key);
+    const chosen = this.selected === node.id && item.role === "part";
+    let alpha = item.alpha * (lit || focus ? 1 : item.shine);
+    if (this.hovered && !lit && !focus) alpha *= 0.45;
     ctx.globalCompositeOperation = "lighter";
-    this.glow(color, x, y, Math.max(2.2, radius * (node.children.length ? 1.5 : 2.1)), alpha * (radius < 3 ? 0.9 : 0.55));
+    this.glow(color, x, y, Math.max(2.2, radius * (node.children.length ? 1.35 : 2.1)), alpha * (radius < 3 ? 0.9 : 0.5));
     ctx.globalCompositeOperation = "source-over";
-    if (radius >= 3) {
-      if (node.children.length) {
-        // a closed system: every part of code inside as a point of light
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = rgba(color, 0.4);
-        ctx.lineWidth = 1;
+    if (node.children.length) {
+      // a whole: every part of code inside it as a point of light
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = rgba(color, focus ? 0.75 : 0.45);
+      ctx.lineWidth = focus ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = mixHex(color);
+      ctx.fill();
+      ctx.stroke();
+      this.points(node, x, y, (radius / node.gr) * 0.94, alpha);
+    } else {
+      const core = node.kind === "value" ? radius * 0.78 : radius;
+      const shade = ctx.createRadialGradient(x - core * 0.38, y - core * 0.4, core * 0.08, x, y, core);
+      shade.addColorStop(0, mix(color, "#ffffff", 0.75));
+      shade.addColorStop(0.45, color);
+      shade.addColorStop(1, mix(color, SKY, 0.78));
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.arc(x, y, core, 0, Math.PI * 2);
+      ctx.fill();
+      if ((node.kind === "class" || node.kind === "code") && core > 5) {
+        ctx.strokeStyle = rgba(color, 0.75);
+        ctx.lineWidth = Math.max(1, core * 0.09);
         ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.ellipse(x, y, core * 1.55, core * 0.42, -0.4, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = rgba(mixHex(color), 0.5);
-        ctx.fill();
-        this.points(node, x, y, (radius / node.gr) * 0.94, alpha);
-      } else {
-        const core = node.kind === "value" ? radius * 0.78 : radius;
-        const shade = ctx.createRadialGradient(x - core * 0.38, y - core * 0.4, core * 0.08, x, y, core);
-        shade.addColorStop(0, mix(color, "#ffffff", 0.75));
-        shade.addColorStop(0.45, color);
-        shade.addColorStop(1, mix(color, SKY, 0.78));
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = shade;
-        ctx.beginPath();
-        ctx.arc(x, y, core, 0, Math.PI * 2);
-        ctx.fill();
-        if (node.kind === "class" || node.kind === "code") {
-          ctx.strokeStyle = rgba(color, 0.75);
-          ctx.lineWidth = Math.max(1, core * 0.09);
-          ctx.beginPath();
-          ctx.ellipse(x, y, core * 1.55, core * 0.42, -0.4, 0, Math.PI * 2);
-          ctx.stroke();
-        }
       }
     }
-    const reach = Math.max(radius, 9);
-    this.hits.push({ node, x, y, r: reach });
-    if (chosen || this.hovered === node.id) this.ring(x, y, reach + 5, color, time, chosen);
-    if (level || size > 30 || lit) {
-      this.labels.push({ text: node.name, sub: level && size > 30 ? this.callbacks.sub(node) : "", x, y: y + reach + 5,
-        width: lit ? 420 : Math.max(104, size * 2.3), strong: level || lit, alpha: Math.max(alpha, 0.55), color, node,
-        mono: !KIND[node.kind].container, priority: (level ? 1e6 : 0) + size });
+    if (item.gone) return;
+    const reach = Math.max(radius, 8);
+    this.hits.push({ item, x, y, r: reach });
+    if (focus) {
+      this.labels.push({ text: node.kind === "project" ? this.graph.name : node.name, sub: this.callbacks.sub(node), x, y: y - radius - 44,
+        width: Math.max(180, radius * 2.6), strong: true, big: true, alpha: item.alpha, color, title: true, priority: 3e6 });
+      return;
+    }
+    if (chosen || this.hovered === item.key) this.ring(x, y, reach + 4, color, time, chosen);
+    if (item.label || lit || chosen || radius > 16) {
+      const strong = item.label || lit || chosen;
+      this.labels.push({ text: node.name, x, y: y + reach + 4, width: lit ? 420 : Math.max(110, radius * 2.2), strong,
+        alpha: Math.max(alpha, 0.6), color, mono: !KIND[node.kind].container, priority: (lit ? 1e6 : 0) + radius });
     }
   }
 
@@ -523,17 +486,20 @@ export class GalaxyView {
 
   drawLinks(time) {
     const { ctx } = this;
-    const anyOn = !!this.active || !!this.selectedLink || !!this.hoveredLink;
+    const edge = (item) => (item.node.kind === "value" && !item.node.children.length ? 0.78 : 1) * item.r * this.cam.k;
     for (const pass of [false, true]) {
       for (const link of this.links) {
         if (link.on !== pass) continue;
-        const line = segment(this.sx(link.a.gx), this.sy(link.a.gy), this.shown(link.a) + 3,
-          this.sx(link.b.gx), this.sy(link.b.gy), this.shown(link.b) + 5);
+        link.line = null;
+        if (!link.steady && !link.on) continue;       // links between parts show for the part under the pointer
+        const a = this.items.get(link.a);
+        const b = this.items.get(link.b);
+        if (!a || !b) continue;
+        const line = segment(this.sx(a.x), this.sy(a.y), edge(a) + 4, this.sx(b.x), this.sy(b.y), edge(b) + 6);
         link.line = line;
         if (!line) continue;
         const weight = 1 + Math.min(2.4, Math.log2(link.count || 1) * 0.5);
-        const base = link.outside ? 0.1 : 0.5;
-        const alpha = link.on ? 1 : anyOn ? base * 0.3 : base;
+        const alpha = Math.min(a.alpha, b.alpha) * (link.on ? 1 : this.hovered ? 0.2 : 0.5);
         const color = link.on ? "#cfe6ff" : "#7f9be0";
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = alpha;
@@ -553,36 +519,51 @@ export class GalaxyView {
         ctx.lineTo(line.x2 - line.ux * head + line.uy * head * 0.45, line.y2 - line.uy * head - line.ux * head * 0.45);
         ctx.closePath();
         ctx.fill();
+        if (!link.on) continue;
         // the signal runs from the part that uses to the part that is used
-        const count = link.on ? Math.max(1, Math.min(4, Math.round(line.length / 130))) : 0;
-        const period = link.on ? 1500 : 4200;
+        const count = Math.max(1, Math.min(4, Math.round(line.length / 130)));
         ctx.globalCompositeOperation = "lighter";
         for (let index = 0; index < count; index += 1) {
-          const t = ((time + (link.a.index * 977) % period) / period + index / count) % 1;
-          this.glow(link.on ? "#ffffff" : "#9db8ff", line.x1 + (line.x2 - line.x1) * t, line.y1 + (line.y2 - line.y1) * t,
-            link.on ? 7 + weight : 4.5, link.on ? 1 : 0.75 * Math.sin(t * Math.PI));
+          const t = (time / 1500 + index / count) % 1;
+          this.glow("#ffffff", line.x1 + (line.x2 - line.x1) * t, line.y1 + (line.y2 - line.y1) * t, 7 + weight, 1);
         }
       }
     }
     ctx.globalCompositeOperation = "source-over";
   }
 
+  // Headings of the three groups on the right.
+  drawCaptions() {
+    const { ctx } = this;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = `600 11.5px ${FONT}`;
+    ctx.globalAlpha = 1;
+    for (const caption of this.captions) {
+      const rest = caption.shown < caption.total ? ` · zobrazeno ${caption.shown} nejčastějších` : "";
+      const text = `${CAPTION[caption.role].toUpperCase()} (${caption.total})${rest}`;
+      ctx.fillStyle = "#8b9ac4";
+      ctx.fillText(text, this.sx(caption.x), this.sy(caption.y));
+    }
+  }
+
   drawLabels() {
     const { ctx } = this;
     const taken = [];
-    ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.lineJoin = "round";
     this.labels.sort((a, b) => b.priority - a.priority);
     for (const label of this.labels) {
-      const size = label.strong ? 13 : 11.5;
+      const size = label.big ? 17 : label.strong ? 13 : 11.5;
+      const right = label.align === "right";
+      ctx.textAlign = right ? "right" : "center";
       const family = label.mono ? 'ui-monospace, "Cascadia Mono", Consolas, monospace' : FONT;
       ctx.font = `${label.strong ? 600 : 500} ${label.mono ? size - 0.5 : size}px ${family}`;
       let text = label.text;
       const room = Math.max(4, Math.floor(label.width / (size * (label.mono ? 0.6 : 0.54))));
       if (text.length > room) text = `${text.slice(0, room - 1)}…`;
       const width = ctx.measureText(text).width;
-      const box = { x1: label.x - width / 2 - 3, x2: label.x + width / 2 + 3, y1: label.y, y2: label.y + size + (label.sub ? 16 : 3) };
+      const box = { x1: label.x - (right ? width : width / 2) - 3, x2: label.x + (right ? 0 : width / 2) + 3, y1: label.y, y2: label.y + size + (label.sub ? 16 : 3) };
       if (taken.some((other) => box.x1 < other.x2 && other.x1 < box.x2 && box.y1 < other.y2 && other.y1 < box.y2)) {
         if (!label.strong) continue;
       }

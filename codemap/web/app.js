@@ -28,16 +28,10 @@ const map = new MapView($("map"), {
   onLink: (link) => showLink(link),
 });
 
-// the whole project as a galaxy (levels of the map); `map` shows the surroundings of an open piece of code
+// the levels of the project from the left to the right; `map` shows the surroundings of an open piece of code
 const galaxy = new GalaxyView($("map"), {
-  onSelect: (id) => select(id),
   onOpen: (id) => go(id),
   onLink: (link) => showLink(link),
-  onLevel: (id) => go(id, { keepCamera: true }),
-  onJump: (id) => {
-    const node = app.graph.node(id);
-    if (node && node.parentNode) go(node.parentNode.id, { select: id });
-  },
   sub: (node) => subText(node),
 });
 
@@ -129,7 +123,6 @@ async function show(node, options = {}) {
   app.selected = null;
   app.pendingLine = options.line || 0;
   app.pendingSelect = options.select || null;
-  app.keepCamera = !!options.keepCamera;
   await render();
 }
 
@@ -174,7 +167,7 @@ async function render() {
   } else {
     panel.editor = null;
     if (app.pendingSelect && app.graph.node(app.pendingSelect)) app.selected = app.pendingSelect;
-    galaxy.show(node, { links: levelLinks(node), select: app.selected, fly: !app.keepCamera });
+    galaxy.show(node, { ...around(node), links: levelLinks(node), select: app.selected });
     $("level-hint").textContent = levelHint(node);
     renderInfo(app.selected ? graph.node(app.selected) : node);
   }
@@ -184,8 +177,8 @@ async function render() {
 function levelHint(node) {
   const inside = contentSummary(app.graph, node);
   const what = node.kind === "project" ? "Projekt" : `${KIND[node.kind].one} ${node.name}`;
-  return `${what}${inside ? `: ${inside}` : ""}. Paprsek vede od části, která používá, k části, která je používána. `
-    + "Kliknutím se část vybere, druhým kliknutím se do ní vletí; kolečko přibližuje a oddaluje mezi úrovněmi.";
+  return `${what}${inside ? `: ${inside}` : ""}. Vpravo jsou její části a to, s čím je propojená. `
+    + "Kliknutím na část se na ni mapa přesune; oblouk u levého okraje vede o úroveň výš.";
 }
 
 function renderCrumbs(node) {
@@ -232,16 +225,40 @@ function linkTitle(from, to, edges) {
   return `${from.name} → ${to.name}: ${plural(edges.length, "link")}`;
 }
 
-// Links of one level of the galaxy: between its parts and (with "Okolí") to the rest of the project.
-function levelLinks(container) {
-  const level = app.graph.level(container);
-  const record = (item, outside) => ({
+function linkRecord(item, extra = {}) {
+  return {
     key: `${item.from.id}>${item.to.id}`, from: item.from.id, to: item.to.id, count: item.edges.length, guess: item.guess,
-    edges: item.edges, title: linkTitle(item.from, item.to, item.edges), outside,
-  });
-  const links = level.links.map((item) => record(item, false));
-  if (app.showOutside) links.push(...level.outside.map((item) => record(item, true)));
-  return links;
+    edges: item.edges, title: linkTitle(item.from, item.to, item.edges), ...extra,
+  };
+}
+
+// Links between the parts of one level.
+function levelLinks(container) {
+  return app.graph.level(container).links.map((item) => linkRecord(item));
+}
+
+// What lies outside `node` and is linked with it, as whole neighbours (the nearest branch next to the node's own).
+function around(node) {
+  if (!app.showOutside) return { usedBy: [], uses: [] };
+  const graph = app.graph;
+  const relations = graph.relations(node);
+  const group = (items, outgoing) => {
+    const found = new Map();
+    for (const item of items) {
+      const other = graph.outsideRepresentative(node, item.node);
+      if (graph.contains(other, node)) continue;
+      let entry = found.get(other);
+      if (!entry) {
+        entry = { from: outgoing ? node : other, to: outgoing ? other : node, edges: [], guess: true };
+        found.set(other, entry);
+      }
+      entry.edges.push(...item.edges);
+      entry.guess = entry.guess && item.guess;
+    }
+    return [...found.entries()].sort((a, b) => b[1].edges.length - a[1].edges.length || a[0].name.localeCompare(b[0].name))
+      .map(([other, entry]) => linkRecord(entry, { node: other }));
+  };
+  return { usedBy: group(relations.usedBy, false), uses: group(relations.uses, true) };
 }
 
 function leafScene(node) {
@@ -312,17 +329,9 @@ function relationList(title, items, empty) {
   return section;
 }
 
-// A node from a list: when it is on the current map it is selected there, otherwise the map moves to it.
+// A node from a list: the map moves to it.
 function travel(node) {
-  const onMap = galaxy.has(node.id) && !document.body.classList.contains("mode-code");
-  if (onMap) {
-    galaxy.pick(node.id);
-    galaxy.reveal(node.id);
-  } else if (isLeaf(node)) {
-    go(node.id);
-  } else {
-    go(node.parentNode ? node.parentNode.id : node.id, { select: node.id });
-  }
+  go(node.id);
 }
 
 function renderInfo(node) {

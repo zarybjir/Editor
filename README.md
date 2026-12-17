@@ -23,20 +23,20 @@ Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone 
 
 ## Jak se s mapou pracuje
 
-Celý projekt je jedna galaxie. Složka je soustava souborů, soubor soustava tříd a funkcí; barva tělesa
-říká, o jaký druh části jde (legenda je v Nápovědě). Každý bod světla je skutečný kus kódu – funkce
-nebo hodnota; větší celky jsou větší a jasnější, jako by byly blíž.
+Mapa se čte zleva doprava: vlevo je vybraná část, napravo od ní to, na co se rozpadá. Každý bod světla
+je skutečný kus kódu – funkce nebo hodnota; větší celky jsou větší a jasnější, jako by byly blíž.
+Barva říká, o jaký druh části jde (legenda je v Nápovědě).
 
-1. **Úrovněmi se prolétá.** Kolečko myši přibližuje a oddaluje. Hluboké přiblížení do soustavy do ní
-   vstoupí, oddálení z ní vystoupí. Tažením se mapa posouvá.
-2. **Kliknutí část vybere** – vpravo se ukáže popis a seznam „používá“ / „je používáno z“.
-   **Druhé kliknutí (nebo dvojklik) do části vletí**; u funkce nebo hodnoty otevře její kód.
-3. **Paprsek vede od části, která používá, k části, která je používána**, a světlo po něm běží stejným
-   směrem. Kliknutí na paprsek vypíše konkrétní řádky, kde k použití dochází. Čárkovaný paprsek je
-   odhad podle názvu.
-4. **Okolí** (přepínač vpravo nahoře) přidá paprsky k částem mimo zobrazenou úroveň. Jsou slabé,
-   dokud se nevybere část, které se týkají.
-5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“, klávesa Esc i oddálení kolečkem.
+1. **Kliknutí na část na ni mapu přesune.** Část se posune doleva a vpravo se objeví její části.
+   U funkce nebo hodnoty se otevře její kód.
+2. **Nahoře vpravo je, kdo vybranou část používá, dole, co používá ona.** Kliknutím se dá přejít i tam.
+   Přepínač **Okolí** tyto dvě skupiny skryje.
+3. **Paprsek vede od části, která používá, k části, která je používána**, a po najetí myší po něm běží
+   světlo stejným směrem. Kliknutí na paprsek vypíše konkrétní řádky, kde k použití dochází.
+   Čárkovaný paprsek je odhad podle názvu.
+4. **Najetí myší na část** ukáže paprsky k ostatním částem téže úrovně, se kterými je propojená.
+5. **Zpět** vede oblouk u levého okraje mapy, řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc.
+   Kolečko myši mapu přibližuje, tažením se posouvá.
 6. **Hledání** (klávesa `/`) najde části podle názvu i podle textu v kódu. Kdo chce změnit nápis,
    který vidí v programu, napíše ho do hledání a dostane se přímo na místo, odkud se bere.
 
