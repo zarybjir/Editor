@@ -13,16 +13,6 @@ const EXPAND = 190;          // a system bigger than this on screen shows its pa
 const FLIGHT = 750;         // milliseconds of a flight between levels
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-function random(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function rgba(hex, alpha) {
   const value = parseInt(hex.slice(1), 16);
   return `rgba(${value >> 16}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
@@ -62,7 +52,6 @@ export class GalaxyView {
     this.flight = null;
     this.touched = false;
     this.sprites = new Map();
-    this.buildSky();
     this.bind();
     new ResizeObserver(() => this.resize()).observe(host);
     const loop = (time) => {
@@ -114,7 +103,6 @@ export class GalaxyView {
     this.ratio = ratio;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    this.backdrop = null;
     if (this.focus && !this.touched) this.flyTo(this.fitOf(this.focus), true);
   }
 
@@ -306,27 +294,6 @@ export class GalaxyView {
 
   // --- sky
 
-  buildSky() {
-    const next = random(7);
-    this.stars = Array.from({ length: 320 }, () => ({
-      x: next(), y: next(), size: 0.5 + next() * next() * 1.9, phase: next() * 6.28, layer: Math.floor(next() * 3),
-      tint: next() < 0.15 ? "#ffd9b0" : next() < 0.3 ? "#a9c4ff" : "#ffffff",
-    }));
-    // dust of the galaxy: two spiral arms and a bright core, in polar coordinates of the project's disc
-    this.dust = [];
-    for (let index = 0; index < 2400; index += 1) {
-      const core = index % 6 === 0;
-      const distance = core ? Math.abs(next() + next() - 1) * 0.3 : 0.1 + next() ** 0.8 * 0.98;
-      const spread = (next() + next() + next() - 1.5) * (core ? 6.28 : 0.42 * (1.15 - distance * 0.5));
-      const angle = (index % 2) * Math.PI + distance * 5.2 + spread;
-      const pick = next();
-      this.dust.push({
-        distance, angle, size: 0.6 + next() * next() * 2.2, alpha: 0.25 + next() * 0.6,
-        tint: core ? "#ffe9c4" : pick < 0.55 ? "#9db8ff" : pick < 0.8 ? "#d5c2ff" : "#ff9fd0",
-      });
-    }
-  }
-
   sprite(color) {
     let image = this.sprites.get(color);
     if (!image) {
@@ -352,63 +319,13 @@ export class GalaxyView {
     this.ctx.drawImage(this.sprite(color), x - radius, y - radius, radius * 2, radius * 2);
   }
 
-  drawSky(time) {
-    const { ctx, width, height } = this;
-    if (!this.backdrop) {
-      this.backdrop = document.createElement("canvas");
-      this.backdrop.width = width;
-      this.backdrop.height = height;
-      const back = this.backdrop.getContext("2d");
-      back.fillStyle = SKY;
-      back.fillRect(0, 0, width, height);
-      const cloud = (x, y, radius, color, alpha) => {
-        const gradient = back.createRadialGradient(x, y, 0, x, y, radius);
-        gradient.addColorStop(0, rgba(color, alpha));
-        gradient.addColorStop(1, rgba(color, 0));
-        back.fillStyle = gradient;
-        back.fillRect(0, 0, width, height);
-      };
-      const size = Math.max(width, height);
-      cloud(width * 0.12, height * 0.1, size * 0.6, "#3a2a8c", 0.32);
-      cloud(width * 0.92, height * 0.88, size * 0.55, "#0c5a78", 0.28);
-      cloud(width * 0.75, height * 0.15, size * 0.35, "#7a2460", 0.14);
-    }
+  // The sky is empty: every point of light on the map is a real part of the code.
+  drawSky() {
+    const { ctx } = this;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.drawImage(this.backdrop, 0, 0);
-    const shift = [0.015, 0.04, 0.09];
-    for (const star of this.stars) {
-      const move = shift[star.layer] * this.cam.k;
-      const x = (((star.x * width - this.cam.x * move) % width) + width) % width;
-      const y = (((star.y * height - this.cam.y * move) % height) + height) % height;
-      ctx.globalAlpha = (0.3 + 0.2 * star.layer) * (0.55 + 0.45 * Math.sin(time / 1300 + star.phase));
-      ctx.fillStyle = star.tint;
-      ctx.fillRect(x, y, star.size, star.size);
-    }
-  }
-
-  drawDust(time) {
-    const { ctx, root } = this;
-    const radius = root.gr * this.cam.k * 1.12;
-    const fade = Math.max(0, Math.min(1, 1.7 - radius / (Math.max(this.width, this.height) * 0.8)));
-    if (fade <= 0) return;
-    const cx = this.sx(root.gx);
-    const cy = this.sy(root.gy);
-    const turn = time * 0.000018;
-    ctx.globalCompositeOperation = "lighter";
-    this.glow("#ffe2b8", cx, cy, radius * 0.42, 0.3 * fade);
-    this.glow("#7f9dff", cx, cy, radius * 1.15, 0.2 * fade);
-    const scale = Math.max(0.6, Math.min(1.8, radius / 420));
-    for (const grain of this.dust) {
-      const x = cx + Math.cos(grain.angle + turn) * grain.distance * radius;
-      const y = cy + Math.sin(grain.angle + turn) * grain.distance * radius * 0.94;
-      if (x < 0 || y < 0 || x > this.width || y > this.height) continue;
-      ctx.globalAlpha = grain.alpha * fade * 0.7;
-      ctx.fillStyle = grain.tint;
-      const size = grain.size * scale;
-      ctx.fillRect(x - size / 2, y - size / 2, size, size);
-    }
-    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = SKY;
+    ctx.fillRect(0, 0, this.width, this.height);
   }
 
   // --- frame
@@ -428,8 +345,7 @@ export class GalaxyView {
     }
     const ctx = this.ctx;
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    this.drawSky(time);
-    this.drawDust(time);
+    this.drawSky();
     this.bodies = [];
     this.labels = [];
     this.hits = [];
@@ -496,14 +412,6 @@ export class GalaxyView {
     ctx.beginPath();
     ctx.arc(x, y, size, 0, Math.PI * 2);
     ctx.stroke();
-    if (node !== this.root && !passed && node.children.length > 1) {
-      // the sun of the system
-      const sun = Math.min(size * 0.16, node.grings[0] * this.cam.k * 0.3);
-      ctx.globalCompositeOperation = "lighter";
-      this.glow(color, x, y, sun * 2.6, 0.75 * strength);
-      this.glow("#ffffff", x, y, sun * 0.9, 0.8 * strength);
-      ctx.globalCompositeOperation = "source-over";
-    }
     if (!onTrail) {
       this.areas.push({ node, x, y, r: size });
       this.labels.push({ text: node.name, x, y: y - size + 8, width: size * 1.5, strong: node.parentNode === this.focus,
@@ -537,6 +445,7 @@ export class GalaxyView {
     const chosen = this.selected === node.id;
     const lit = this.near.has(node.id);
     let alpha = within ? 1 : 0.4;
+    alpha *= 0.5 + 0.5 * (node.gr / ((node.parentNode && node.parentNode.maxKid) || node.gr));      // a bigger whole is closer: brighter
     if (this.active && level && !lit) alpha *= 0.4;
     if (lit) alpha = 1;
     const radius = Math.max(size * (node.children.length ? 0.72 : 0.6), level ? 5 : 0);
@@ -545,7 +454,7 @@ export class GalaxyView {
     ctx.globalCompositeOperation = "source-over";
     if (radius >= 3) {
       if (node.children.length) {
-        // a closed system: its parts as points of light around a sun
+        // a closed system: every part of code inside as a point of light
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = rgba(color, 0.4);
         ctx.lineWidth = 1;
@@ -554,18 +463,7 @@ export class GalaxyView {
         ctx.stroke();
         ctx.fillStyle = rgba(mixHex(color), 0.5);
         ctx.fill();
-        const scale = (radius / node.gr) * 0.94;
-        for (const kid of node.children) {
-          const dot = Math.max(0.9, kid.gr * scale * 0.55);
-          ctx.globalAlpha = alpha * 0.95;
-          ctx.fillStyle = COLOR[kid.kind];
-          ctx.beginPath();
-          ctx.arc(x + (kid.gx - node.gx) * scale, y + (kid.gy - node.gy) * scale, dot, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalCompositeOperation = "lighter";
-        this.glow("#ffffff", x, y, Math.max(2, radius * 0.22), alpha * 0.9);
-        ctx.globalCompositeOperation = "source-over";
+        this.points(node, x, y, (radius / node.gr) * 0.94, alpha);
       } else {
         const core = node.kind === "value" ? radius * 0.78 : radius;
         const shade = ctx.createRadialGradient(x - core * 0.38, y - core * 0.4, core * 0.08, x, y, core);
@@ -593,6 +491,33 @@ export class GalaxyView {
       this.labels.push({ text: node.name, sub: level && size > 30 ? this.callbacks.sub(node) : "", x, y: y + reach + 5,
         width: lit ? 420 : Math.max(104, size * 2.3), strong: level || lit, alpha: Math.max(alpha, 0.55), color, node,
         mono: !KIND[node.kind].container, priority: (level ? 1e6 : 0) + size });
+    }
+  }
+
+  // Everything inside a closed system: each piece of code is one point, inner systems are faint circles.
+  points(node, x, y, scale, alpha) {
+    const { ctx } = this;
+    for (const kid of node.children) {
+      const px = x + (kid.gx - node.gx) * scale;
+      const py = y + (kid.gy - node.gy) * scale;
+      const size = kid.gr * scale;
+      if (kid.children.length) {
+        if (size > 5) {
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.strokeStyle = COLOR[kid.kind];
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(px, py, size, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        this.points(kid, px, py, scale, alpha);
+      } else {
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.fillStyle = COLOR[kid.kind];
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(0.7, size * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -629,7 +554,7 @@ export class GalaxyView {
         ctx.closePath();
         ctx.fill();
         // the signal runs from the part that uses to the part that is used
-        const count = link.on ? Math.max(1, Math.min(4, Math.round(line.length / 130))) : anyOn || link.outside ? 0 : 1;
+        const count = link.on ? Math.max(1, Math.min(4, Math.round(line.length / 130))) : 0;
         const period = link.on ? 1500 : 4200;
         ctx.globalCompositeOperation = "lighter";
         for (let index = 0; index < count; index += 1) {

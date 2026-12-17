@@ -24,7 +24,8 @@ Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone 
 ## Jak se s mapou pracuje
 
 Celý projekt je jedna galaxie. Složka je soustava souborů, soubor soustava tříd a funkcí; barva tělesa
-říká, o jaký druh části jde (legenda je v Nápovědě).
+říká, o jaký druh části jde (legenda je v Nápovědě). Každý bod světla je skutečný kus kódu – funkce
+nebo hodnota; větší celky jsou větší a jasnější, jako by byly blíž.
 
 1. **Úrovněmi se prolétá.** Kolečko myši přibližuje a oddaluje. Hluboké přiblížení do soustavy do ní
    vstoupí, oddálení z ní vystoupí. Tažením se mapa posouvá.

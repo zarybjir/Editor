@@ -47,7 +47,7 @@ v režimu `--app`), záložně v prohlížeči.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
 - `codemap/web/galaxylayout.js` – poloha každé části v galaxii: část s obsahem je soustava, její části
   leží na oběžných drahách a jsou zmenšené do jejího místa (`systemRadius`). Čistý výpočet, testovaný.
-- `codemap/web/galaxy.js` – `GalaxyView`: vykreslení na plátno (nebe, prach galaxie, soustavy, tělesa,
+- `codemap/web/galaxy.js` – `GalaxyView`: vykreslení na plátno (soustavy, tělesa, body kódu uvnitř zavřených soustav,
   rovné paprsky se signálem, popisky), kamera a průlet mezi úrovněmi, výběr myší.
 - `codemap/web/layout.js`, `mapview.js` – okolí otevřeného kódu (kdo ho používá / co používá) jako
   destičky v řadách s rovnými šipkami; zobrazuje se jen vedle editoru.
@@ -79,6 +79,8 @@ v režimu `--app`), záložně v prohlížeči.
 - **Mapa je jedna galaxie** s pevnými polohami: stejná část je vždy na stejném místě, úrovně se mění
   průletem kamery (kliknutím nebo kolečkem), ne překreslením jiného schématu. Vazby jsou rovné paprsky
   od okraje k okraji tělesa; směr ukazuje hrot a běžící světlo.
+- **Každý bod světla na mapě je skutečná část kódu.** Žádné ozdobné hvězdy ani prach na pozadí;
+  větší projekt = víc bodů. Větší celek je větší a jasnější (opticky blíž).
 - **Vzhled mapy nesmí být obecný „AI“ styl** (zaoblené karty se září, přechody bez významu). Každý
   prvek má význam: velikost = rozsah kódu, barva = druh části, dráha = příslušnost k soustavě.
 - Vedle editoru se okolí kódu kreslí schematicky (nahoře kdo používá, dole co je používáno).

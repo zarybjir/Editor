@@ -8,13 +8,13 @@ const GOLDEN = 2.399963;
 export function leafRadius(node) {
   if (node.kind === "file" || node.kind === "folder") return 1.7;
   const lines = Math.max(1, (node.end || 1) - (node.start || 1) + 1);
-  return Math.min(2.2, 1 + 0.22 * Math.log2(1 + lines / 4));
+  return Math.min(2.6, 0.8 + 0.3 * Math.log2(1 + lines / 3));
 }
 
-// Room of a system on its orbit: it grows only slowly with what is inside, so that the parts of one
-// level have comparable sizes. Its own parts are drawn scaled down into this room.
+// Room of a system on its orbit: a bigger whole is bigger (it looks closer), but not in proportion,
+// so that small parts of the same level stay visible. Its own parts are drawn scaled down into this room.
 export function systemRadius(count) {
-  return Math.min(6.5, 1.7 + 0.62 * Math.log2(1 + count));
+  return Math.min(13, 1.5 + 0.95 * Math.log2(1 + count));
 }
 
 function finish(node, inner) {
@@ -87,6 +87,7 @@ export function place(root) {
     node.gr = node.r * scale;
     const within = node.inner ? scale * (node.r / node.inner) : scale;
     node.grings = node.rings.map((ring) => ring * within);
+    node.maxKid = Math.max(0, ...(node.children || []).map((kid) => kid.r)) * within;
     for (const kid of node.children || []) stack.push([kid, node.gx, node.gy, within]);
   }
   return root;
