@@ -31,7 +31,7 @@ export class MapView {
   bind() {
     let drag = null;
     this.host.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest(".mnode, .map-tools, .galaxy")) return;
+      if (event.button !== 0 || event.target.closest(".mnode, .map-tools, .level")) return;
       drag = { x: event.clientX, y: event.clientY, viewX: this.view.x, viewY: this.view.y, moved: false, link: event.target.closest(".mlink-hit") };
       this.host.setPointerCapture(event.pointerId);
     });
@@ -60,7 +60,7 @@ export class MapView {
     this.host.addEventListener("pointerup", end);
     this.host.addEventListener("pointercancel", end);
     this.host.addEventListener("wheel", (event) => {
-      if (event.target.closest(".galaxy")) return;
+      if (event.target.closest(".level")) return;
       event.preventDefault();
       const rect = this.host.getBoundingClientRect();
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0016));

@@ -45,7 +45,7 @@
 }
 
 :root[data-theme="dark"] {
-  /* "Vesmír": the default look. Deep sky, parts of the code as glowing neurons, links as synapses. */
+  /* The dark look. */
   color-scheme: dark;
   --bg: #070a14;
   --surface: #0e1424;
@@ -280,20 +280,58 @@ body.mode-code .toggle { display: none; }
 .arrow-head { fill: var(--link); }
 .arrow-head.on { fill: var(--accent); }
 
-/* --- galaxy: the levels of the project are drawn on a canvas (galaxy.js), always on a dark sky */
+/* --- level: three lists next to each other (levelview.js) */
 
-.galaxy { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-body.mode-code .galaxy, body.no-project .galaxy { display: none; }
-body.mode-map .map-world { display: none; }
-body.mode-map .map { background: #03050d; }
-body.mode-map .map-tools { background: rgba(10, 14, 28, .82); border-color: #2a3558; color: #e8ecf8; color-scheme: dark; }
+.level { display: none; }
+body.mode-map main { grid-template-columns: minmax(0, 1fr); }
+body.mode-map .splitter, body.mode-map .side, body.mode-map .map-tools, body.mode-map .map-world { display: none; }
+body.mode-map .map { overflow: hidden; cursor: default; touch-action: auto; background: var(--bg); background-image: none; }
+body.mode-map .level {
+  position: absolute; inset: 0; display: grid; gap: 0 6px; padding: 16px;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1.35fr) 28px minmax(0, 1fr);
+}
+body.mode-map .level.alone { grid-template-columns: minmax(0, 760px); justify-content: center; }
+.lv-col {
+  min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); align-content: start;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+}
+.lv-main { grid-template-rows: auto auto minmax(0, 1fr); border-color: var(--line-strong); }
+.lv-arrow { display: grid; place-items: center; color: var(--muted); }
+.lv-card { padding: 14px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); border-left: 4px solid var(--kind); overflow-wrap: anywhere; }
+.lv-card h2 { font-size: 20px; line-height: 1.3; }
+.lv-card .info-actions { margin: 2px 0 0; }
+.lv-head { padding: 10px 14px 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.lv-head h3 { font-size: 13.5px; }
+.lv-head p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.lv-list { overflow: auto; padding: 4px 0; }
+.lv-empty { padding: 10px 14px; font-size: 13px; }
+.lv-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+.lv-row:last-child { border-bottom: 0; }
+.lv-row.marked { background: var(--accent-soft); }
+.lv-open {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.lv-open:hover, .lv-open:focus-visible { background: var(--surface-3); }
+.lv-open:hover .lv-go { color: var(--accent); }
+.lv-name { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-name.mono { font-family: var(--mono); font-size: 13px; }
+.lv-open small { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-kind { flex: none; font-size: 12px; color: var(--muted); }
+.lv-go { flex: none; display: inline-grid; color: var(--line-strong); }
+.lv-count {
+  flex: none; align-self: center; margin-right: 10px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+}
+.lv-count:hover { color: var(--accent); border-color: var(--accent); }
+@media (max-width: 900px) {
+  body.mode-map .level { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; overflow: auto; gap: 10px; }
+  .lv-arrow { display: none; }
+  .lv-list { overflow: visible; }
+}
 
 /* --- surroundings of an open piece of code in the space look: plain plates, straight links */
 
-:root[data-theme="dark"] .map {
-  background: radial-gradient(ellipse 70% 60% at 15% 5%, rgba(58, 42, 140, .28), transparent 70%),
-    radial-gradient(ellipse 60% 55% at 95% 95%, rgba(12, 90, 120, .24), transparent 70%), #03050d;
-}
 :root[data-theme="dark"] .mnode {
   background: rgba(9, 13, 28, .92); border: 1px solid color-mix(in srgb, var(--kind) 38%, #1a2140);
   border-left: 3px solid var(--kind); border-radius: 6px; box-shadow: none;

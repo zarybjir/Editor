@@ -23,20 +23,17 @@ Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone 
 
 ## Jak se s mapou pracuje
 
-Mapa se čte zleva doprava: vlevo je vybraná část, napravo od ní to, na co se rozpadá. Každý bod světla
-je skutečný kus kódu – funkce nebo hodnota; větší celky jsou větší a jasnější, jako by byly blíž.
-Barva říká, o jaký druh části jde (legenda je v Nápovědě).
+Obrazovka má tři sloupce a čte se zleva doprava ve směru použití:
+**kdo vybranou část používá → vybraná část a co obsahuje → co vybraná část používá.**
 
-1. **Kliknutí na část na ni mapu přesune.** Část se posune doleva a vpravo se objeví její části.
-   U funkce nebo hodnoty se otevře její kód.
-2. **Nahoře vpravo je, kdo vybranou část používá, dole, co používá ona.** Kliknutím se dá přejít i tam.
-   Přepínač **Okolí** tyto dvě skupiny skryje.
-3. **Paprsek vede od části, která používá, k části, která je používána**, a po najetí myší po něm běží
-   světlo stejným směrem. Kliknutí na paprsek vypíše konkrétní řádky, kde k použití dochází.
-   Čárkovaný paprsek je odhad podle názvu.
-4. **Najetí myší na část** ukáže paprsky k ostatním částem téže úrovně, se kterými je propojená.
-5. **Zpět** vede oblouk u levého okraje mapy, řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc.
-   Kolečko myši mapu přibližuje, tažením se posouvá.
+1. **Uprostřed je vybraná část** s popisem a seznamem toho, co obsahuje. Ikona a barva říkají,
+   o jaký druh části jde (legenda je v Nápovědě).
+2. **Kliknutí na řádek na danou část přejde.** U složky, souboru nebo třídy se ukáže její obsah,
+   u funkce nebo hodnoty se otevře její kód.
+3. **Vlevo je, kdo vybranou část používá** – tam se může projevit její změna. **Vpravo je, co používá ona.**
+4. **Číslo u řádku** (například 5×) vypíše konkrétní řádky, kde k použití dochází. Štítek „pravděpodobně“
+   znamená vazbu odhadnutou podle názvu.
+5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc.
 6. **Hledání** (klávesa `/`) najde části podle názvu i podle textu v kódu. Kdo chce změnit nápis,
    který vidí v programu, napíše ho do hledání a dostane se přímo na místo, odkud se bere.
 
@@ -73,8 +70,7 @@ Velký soubor se na mapě dělí na oddíly podle komentářů typu `# ---- náz
 
 ## Vzhled
 
-Mapa je vždy vesmír na tmavém nebi. Tlačítko s měsícem přepíná jen okolní panely mezi tmavým
-a světlým vzhledem.
+Výchozí vzhled je světlý. Tlačítko s měsícem přepíná mezi světlým a tmavým vzhledem.
 
 ## Kde jsou data
 

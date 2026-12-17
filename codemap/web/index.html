@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="cs" data-theme="dark">
+<html lang="cs" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,7 +29,7 @@
   <button id="btn-changes" class="btn quiet" title="Rozdíl proti poslední odeslané verzi, odeslání na GitHub">Změny <span id="changes-count" class="badge" hidden></span></button>
   <button id="btn-history" class="btn quiet" title="Uložené verze souborů, vrácení změny">Historie</button>
   <button id="btn-help" class="btn quiet" title="Jak aplikaci používat">Nápověda</button>
-  <button id="btn-theme" class="icon-btn" title="Vzhled: vesmír / světlý" aria-label="Vzhled: vesmír / světlý"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 1 1 6.5 3 4.5 4.5 0 0 0 13 9.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+  <button id="btn-theme" class="icon-btn" title="Vzhled: světlý / tmavý" aria-label="Vzhled: světlý / tmavý"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 1 1 6.5 3 4.5 4.5 0 0 0 13 9.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
   <button id="btn-quit" class="icon-btn" title="Ukončit aplikaci" aria-label="Ukončit aplikaci"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v5.5M4.6 4.2a5 5 0 1 0 6.8 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
 </header>
 
@@ -43,7 +43,6 @@
     <p id="level-hint" class="level-hint"></p>
     <div id="map" class="map" tabindex="-1">
       <div class="map-tools">
-        <label class="toggle" title="Zobrazit i části mimo vybranou část, se kterými je propojená"><input id="toggle-outside" type="checkbox" checked><span>Okolí</span></label>
         <button id="zoom-out" class="icon-btn" title="Oddálit" aria-label="Oddálit"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <button id="zoom-in" class="icon-btn" title="Přiblížit" aria-label="Přiblížit"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <button id="zoom-fit" class="icon-btn" title="Celá mapa" aria-label="Celá mapa"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

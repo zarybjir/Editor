@@ -45,18 +45,14 @@ v režimu `--app`), záložně v prohlížeči.
 - `codemap/textio.py` – čtení a zápis textu se zachováním kódování, BOM a konců řádků; atomický zápis.
 - `codemap/model.py`, `languages.py`, `settings.py` – datové typy, tabulky přípon, nastavení aplikace.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
-- `codemap/web/galaxylayout.js` – `place()`: rozmístění bodů kódu uvnitř každé části; `scene()`: jeden pohled
-  mapy zleva doprava (nadřazené části, vybraná část, vpravo její části a propojené části). Čistý výpočet, testovaný.
-- `codemap/web/galaxy.js` – `GalaxyView`: vykreslení pohledu na plátno (tělesa s body kódu uvnitř, rovné
-  paprsky se signálem, popisky), přelet těles na nové místo při změně vybrané části, kamera, myš.
+- `codemap/web/levelview.js` – úroveň projektu jako tři seznamy (kdo používá → vybraná část a obsah → co používá). Jen DOM.
 - `codemap/web/layout.js`, `mapview.js` – okolí otevřeného kódu (kdo ho používá / co používá) jako
   destičky v řadách s rovnými šipkami; zobrazuje se jen vedle editoru.
 - `codemap/web/editor.js`, `highlight.js`, `guide.js`, `codepanel.js` – editor (textarea nad obarveným
   textem), obarvení a hodnoty z kódu, vysvětlení řádku a pravidla jazyka, panel s kódem a ukládáním.
 - `codemap/web/app.js` – stav stránky, adresa `#/<id>?file=1&line=N`, vazby a okolí vybrané části pro mapu, hledání.
 - `codemap/web/panels.js`, `ui.js`, `api.js` – dialogy (projekt, změny, historie, nápověda), prvky, volání serveru.
-- `codemap/web/style.css` – vzhled panelů; barvy jen jako proměnné nahoře (`data-theme="dark"` je výchozí).
-  Barvy těles mapy jsou v `galaxy.js` (`COLOR`), mapa je vždy tmavá.
+- `codemap/web/style.css` – vzhled panelů; barvy jen jako proměnné nahoře (výchozí je světlý vzhled, `data-theme="dark"` tmavý).
 - `examples/obchod` – ukázkový projekt; používají ho testy i kontrola vzhledu.
 - `tests/` – `test_analysis.py`, `test_project.py`, `web.test.mjs`, `ui_check.js`.
 
@@ -72,18 +68,13 @@ v režimu `--app`), záložně v prohlížeči.
   nese kód zapsaný do stránky. Cesty jdou přes `Project.absolute` (nic mimo složku projektu).
   Nová cesta rozhraní musí tato pravidla dodržet.
 - **Mapa nesmí lhát.** Vazba, kterou rozbor jen odhaduje podle názvu, má příznak `guess` (čárkovaná,
-  štítek „pravděpodobně“). Všechny vazby části jsou v seznamu vpravo, i když paprsek míří mimo obraz.
+  štítek „pravděpodobně“). Seznamy vazeb se nezkracují potichu: co se nevejde, je uvedeno počtem.
 - **Identifikátory uzlů** jsou součást adresy stránky i souboru poznámek: `/` projekt, `dir:cesta`
   složka, `cesta` soubor, `cesta::§N` oddíl, `cesta::Třída.metoda` část kódu. Neměnit bez převodu poznámek.
 - **Historie je mimo projekt** (`~/.mapa-kodu`), poznámky v projektu (`.mapa-kodu.json`).
-- **Mapa se čte zleva doprava, od velkého k menšímu:** u levého okraje nadřazené části (cesta zpět),
-  pak vybraná část, vpravo její části (uprostřed), kdo ji používá (nahoře) a co používá (dole).
-  Kliknutí na část ji vybere a tělesa přeletí na nová místa; žádné druhé kliknutí. Vazby jsou rovné
-  paprsky od okraje k okraji tělesa; směr ukazuje hrot a běžící světlo.
-- **Každý bod světla na mapě je skutečná část kódu.** Žádné ozdobné hvězdy ani prach na pozadí;
-  větší projekt = víc bodů. Větší celek je větší a jasnější (opticky blíž).
-- **Vzhled mapy nesmí být obecný „AI“ styl** (zaoblené karty se září, přechody bez významu). Každý
-  prvek má význam: velikost = rozsah kódu, barva = druh části, poloha = úroveň rozpadu.
+- **Přehlednost má přednost před vzhledem.** Úroveň projektu jsou tři seznamy čtené zleva doprava ve směru
+  použití: kdo vybranou část používá → vybraná část a co obsahuje → co používá. Jedno kliknutí na řádek
+  na část přejde. Žádné ozdobné prvky, animace ani kreslená mapa na úrovni složek a souborů.
 - Vedle editoru se okolí kódu kreslí schematicky (nahoře kdo používá, dole co je používáno).
 - Rozbor souboru nesmí vyhodit výjimku kvůli obsahu souboru: chyba se uloží do `FileInfo.problem`
   a soubor se ukáže jako celek.

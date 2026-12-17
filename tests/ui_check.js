@@ -18,37 +18,23 @@ async function main() {
     await page.screenshot({ path: `${out}/${name}.png` });
     console.log("saved", name);
   };
-  // The map is a canvas: a body is clicked at the position the application reports for it.
-  const body = async (id) => {
-    await page.waitForFunction(() => window.mapaGalaxy && !window.mapaGalaxy.flight && window.mapaGalaxy.focus);
-    await page.waitForTimeout(120);
-    const at = await page.evaluate((nodeId) => {
-      const view = window.mapaGalaxy;
-      const spot = view.spot(nodeId);
-      const rect = view.canvas.getBoundingClientRect();
-      return { x: rect.left + spot.x, y: rect.top + spot.y };
-    }, id);
-    await page.mouse.click(at.x, at.y);
-  };
-  const level = (id) => page.waitForFunction((nodeId) => window.mapaGalaxy.focus && window.mapaGalaxy.focus.id === nodeId, id);
+  // A row of the level view is clicked by the id of its part.
+  const body = (id) => page.locator(`.lv-open[data-id="${id}"]`).first().click();
+  const level = (id) => page.waitForFunction((nodeId) => decodeURIComponent(location.hash) === `#/${nodeId}`, id);
   const steps = (process.argv[5] || "").split(",").filter(Boolean);
   const wants = (name) => !steps.length || steps.includes(name);
 
   await page.goto(url);
-  await page.waitForSelector("canvas.galaxy");
-  await page.waitForFunction(() => window.mapaGalaxy && window.mapaGalaxy.focus);
+  await page.waitForSelector(".level .lv-open");
   if (wants("project")) await shot("01-project");
   await body("dir:obchod");
   await level("dir:obchod");
-  await page.waitForTimeout(900);
   if (wants("folder")) await shot("02-folder");
   await body("obchod/kosik.py");
   await level("obchod/kosik.py");
-  await page.waitForTimeout(900);
   if (wants("file")) await shot("03-file");
-  await body("dir:obchod");
+  await page.locator("#btn-up").click();
   await level("dir:obchod");
-  await page.waitForTimeout(900);
   if (wants("folder")) await shot("04-back");
   await page.goto(`${url}#/${encodeURIComponent("obchod/ceny.py::sleva_pro")}`);
   await page.waitForSelector(".ce-input");
@@ -74,8 +60,7 @@ async function main() {
   await page.locator("#btn-theme").click();
   await page.goto(`${url}#/${encodeURIComponent("obchod/kosik.py::Kosik")}`);
   await level("obchod/kosik.py::Kosik");
-  await page.waitForTimeout(900);
-  if (wants("light")) await shot("11-light-class");
+  if (wants("dark")) await shot("11-dark-class");
   await page.locator("#btn-theme").click();
   console.log(problems.length ? `PROBLEMS:\n${problems.join("\n")}` : "no console errors");
   await browser.close();

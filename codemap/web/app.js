@@ -3,13 +3,12 @@
 import * as api from "./api.js";
 import { CodePanel } from "./codepanel.js";
 import { Graph, KIND, LINK, ROOT, contentSummary, plural } from "./graph.js";
-import { GalaxyView } from "./galaxy.js";
+import { renderLevel } from "./levelview.js";
 import { MapView } from "./mapview.js";
 import { changesDialog, helpDialog, historyDialog, projectDialog } from "./panels.js";
 import { confirmDialog, dialog, el, icon, toast } from "./ui.js";
 
 const RAIL_LIMIT = 8;
-const LIST_LIMIT = 40;
 const $ = (id) => document.getElementById(id);
 
 const app = {
@@ -19,7 +18,6 @@ const app = {
   wholeFile: false,
   selected: null,
   sources: new Map(),
-  showOutside: true,
 };
 
 const map = new MapView($("map"), {
@@ -27,15 +25,6 @@ const map = new MapView($("map"), {
   onOpen: (id) => go(id),
   onLink: (link) => showLink(link),
 });
-
-// the levels of the project from the left to the right; `map` shows the surroundings of an open piece of code
-const galaxy = new GalaxyView($("map"), {
-  onOpen: (id) => go(id),
-  onLink: (link) => showLink(link),
-  sub: (node) => subText(node),
-});
-
-window.mapaGalaxy = galaxy;   // for tests/ui_check.js: positions of the bodies on screen
 
 const panel = new CodePanel($("side"), {
   graph: () => app.graph,
@@ -52,7 +41,6 @@ const panel = new CodePanel($("side"), {
 
 function applyGraph(data, rerender = true) {
   app.graph = new Graph(data);
-  galaxy.setGraph(app.graph);
   app.sources.clear();
   if (!rerender) return;
   const id = app.current ? app.current.id : ROOT;
@@ -167,18 +155,14 @@ async function render() {
   } else {
     panel.editor = null;
     if (app.pendingSelect && app.graph.node(app.pendingSelect)) app.selected = app.pendingSelect;
-    galaxy.show(node, { ...around(node), links: levelLinks(node), select: app.selected });
-    $("level-hint").textContent = levelHint(node);
-    renderInfo(app.selected ? graph.node(app.selected) : node);
+    renderLevel($("map"), levelModel(node), { onOpen: (id) => go(id), onLink: (link) => showLink(link) });
+    $("level-hint").textContent = levelHint();
   }
   document.body.classList.toggle("dirty", panel.dirty && code);
 }
 
-function levelHint(node) {
-  const inside = contentSummary(app.graph, node);
-  const what = node.kind === "project" ? "Projekt" : `${KIND[node.kind].one} ${node.name}`;
-  return `${what}${inside ? `: ${inside}` : ""}. Vpravo jsou její části a to, s čím je propojená. `
-    + "Kliknutím na část se na ni mapa přesune; oblouk u levého okraje vede o úroveň výš.";
+function levelHint() {
+  return "Uprostřed je vybraná část a to, co obsahuje. Vlevo je, kdo ji používá, vpravo, co používá ona. Kliknutím na řádek se na danou část přejde.";
 }
 
 function renderCrumbs(node) {
@@ -232,14 +216,8 @@ function linkRecord(item, extra = {}) {
   };
 }
 
-// Links between the parts of one level.
-function levelLinks(container) {
-  return app.graph.level(container).links.map((item) => linkRecord(item));
-}
-
 // What lies outside `node` and is linked with it, as whole neighbours (the nearest branch next to the node's own).
 function around(node) {
-  if (!app.showOutside) return { usedBy: [], uses: [] };
   const graph = app.graph;
   const relations = graph.relations(node);
   const group = (items, outgoing) => {
@@ -302,49 +280,13 @@ function select(id) {
     else map.mark(app.current.id);
     return;
   }
-  app.selected = id;
-  renderInfo(id ? app.graph.node(id) : app.current);
 }
 
-function relationList(title, items, empty) {
-  const section = el("section", { class: "rel" }, el("h3", { text: `${title} (${items.length})` }));
-  if (!items.length) {
-    section.append(el("p", { class: "muted", text: empty }));
-    return section;
-  }
-  const list = el("div", { class: "rel-list" });
-  for (const item of items.slice(0, LIST_LIMIT)) {
-    list.append(el("button", {
-      class: `rel-row k-${item.node.kind}`,
-      title: `${KIND[item.node.kind].one} · ${app.graph.place(item.node)}`,
-      onclick: () => travel(item.node),
-    },
-    el("span", { class: "kind-icon", html: icon(item.node.kind) }),
-    el("span", { class: "grow" }, el("span", { class: "rel-name", text: item.node.name }), el("small", { text: app.graph.place(item.node) })),
-    item.guess ? el("span", { class: "tag", text: "pravděpodobně", title: "Vazba je odhadnutá podle názvu, nemusí platit." }) : null,
-    item.edges.length > 1 ? el("span", { class: "count", text: `${item.edges.length}×` }) : null));
-  }
-  if (items.length > LIST_LIMIT) list.append(el("p", { class: "muted", text: `a dalších ${items.length - LIST_LIMIT}` }));
-  section.append(list);
-  return section;
-}
-
-// A node from a list: the map moves to it.
-function travel(node) {
-  go(node.id);
-}
-
-function renderInfo(node) {
+// Everything the map shows for one part that contains others.
+function levelModel(node) {
   const graph = app.graph;
-  const isCurrent = node === app.current;
-  const kind = KIND[node.kind];
-  const relations = graph.relations(node);
-  const container = graph.isContainer(node);
   const actions = [];
-  if (!isCurrent) {
-    actions.push(el("button", { class: "btn primary", text: container ? "Otevřít" : "Zobrazit a upravit kód", onclick: () => go(node.id) }));
-  }
-  if (node.kind === "file" && container) {
+  if (node.kind === "file") {
     actions.push(el("button", { class: "btn", text: "Celý soubor jako text", onclick: () => go(node.id, { wholeFile: true }) }));
   }
   if (node.kind === "class" || node.kind === "section") {
@@ -355,19 +297,25 @@ function renderInfo(node) {
     : node.kind === "folder" ? node.path
       : node.kind === "file" ? `${node.path} · ${plural(node.end, "line")}`
         : `${node.path} · řádky ${node.start}–${node.end}`;
-  const inside = container ? contentSummary(graph, node) : "";
-  $("side").replaceChildren(el("div", { class: "info" },
-    el("div", { class: `kind-line k-${node.kind}` }, el("span", { class: "kind-icon", html: icon(node.kind) }),
-      `${kind.one}${node.langName ? ` · ${node.langName}` : ""}${isCurrent ? " · právě zobrazeno" : ""}`),
-    el("h2", { text: node.kind === "project" ? graph.name : node.signature && node.kind === "function" ? node.signature : node.name }),
-    el("div", { class: "ed-path", text: where }),
-    node.desc ? el("p", { class: "ed-desc", text: node.desc }) : null,
-    node.note ? el("p", { class: "ed-note", text: node.note }) : null,
-    node.problem ? el("p", { class: "warn-text", text: `Soubor se nepodařilo rozebrat (${node.problem}). Jde otevřít jako text.` }) : null,
-    inside ? el("p", { class: "muted", text: `Obsahuje: ${inside}.` }) : null,
-    el("div", { class: "info-actions" }, actions),
-    node.kind === "project" ? null : relationList("Používá", relations.uses, "Nic dalšího z projektu nepoužívá."),
-    node.kind === "project" ? null : relationList("Je používáno z", relations.usedBy, "Žádná jiná část projektu to nepoužívá (nebo se používá způsobem, který mapa nepozná).")));
+  const linked = (link) => ({ node: link.node, sub: link.node.kind === "folder" ? subText(link.node) : graph.place(link.node) || subText(link.node), link });
+  const sides = node.kind !== "project";
+  const near = sides ? around(node) : { usedBy: [], uses: [] };
+  return {
+    node,
+    name: node.kind === "project" ? graph.name : node.name,
+    kindText: `${KIND[node.kind].one}${node.langName ? ` · ${node.langName}` : ""}`,
+    where,
+    desc: node.desc,
+    note: node.note,
+    problem: node.problem ? `Soubor se nepodařilo rozebrat (${node.problem}). Jde otevřít jako text.` : "",
+    inside: contentSummary(graph, node),
+    actions,
+    marked: app.selected,
+    parts: node.children.map((child) => ({ node: child, sub: subText(child) })),
+    usedBy: near.usedBy.map(linked),
+    uses: near.uses.map(linked),
+    sides,
+  };
 }
 
 function showLink(link) {
@@ -375,21 +323,29 @@ function showLink(link) {
   const graph = app.graph;
   const from = graph.node(link.from);
   const to = graph.node(link.to);
-  const rows = link.edges.slice(0, 80).map((edge) => el("button", {
-    class: "rel-row", onclick: () => go(isLeaf(edge.from) ? edge.from.id : edge.from.kind === "file" ? edge.from.id : edge.from.id,
-      { line: edge.lines[0] || 0, wholeFile: !isLeaf(edge.from) }),
-    title: "Otevřít místo v kódu",
-  },
-  el("span", { class: `kind-icon k-${edge.from.kind}`, html: icon(edge.from.kind) }),
-  el("span", { class: "grow" },
-    el("span", { class: "rel-name" }, edge.from.name, el("span", { class: "muted", text: ` ${LINK[edge.kind]} ` }), edge.to.name),
-    el("small", { text: `${graph.place(edge.from)}${edge.lines.length ? ` · řádek ${edge.lines.join(", ")}` : ""}` })),
-  edge.guess ? el("span", { class: "tag", text: "pravděpodobně" }) : null));
-  $("side").replaceChildren(el("div", { class: "info" },
-    el("div", { class: "kind-line" }, "Vazba"),
-    el("h2", {}, from.name, el("span", { class: "arrow-text", html: icon("arrow") }), to.name),
-    el("p", { class: "ed-desc", text: `${from.name} používá ${to.name} na ${plural(link.edges.length, "place")}. Kliknutí na řádek otevře příslušné místo v kódu.` }),
-    el("div", { class: "rel-list" }, rows)));
+  dialog({
+    title: `${from.name} používá ${to.name}`,
+    wide: true,
+    onOpen: ({ close, content }) => {
+      const rows = link.edges.slice(0, 80).map((edge) => el("button", {
+        class: "rel-row",
+        title: "Otevřít místo v kódu",
+        onclick: () => {
+          close(null);
+          go(edge.from.id, { line: edge.lines[0] || 0, wholeFile: !isLeaf(edge.from) });
+        },
+      },
+      el("span", { class: `kind-icon k-${edge.from.kind}`, html: icon(edge.from.kind) }),
+      el("span", { class: "grow" },
+        el("span", { class: "rel-name" }, edge.from.name, el("span", { class: "muted", text: ` ${LINK[edge.kind]} ` }), edge.to.name),
+        el("small", { text: `${graph.place(edge.from)}${edge.lines.length ? ` · řádek ${edge.lines.join(", ")}` : ""}` })),
+      edge.guess ? el("span", { class: "tag", text: "pravděpodobně" }) : null));
+      content.replaceChildren(
+        el("p", { class: "ed-desc", text: `Použití je na ${plural(link.edges.length, "place")}. Kliknutí na řádek otevře příslušné místo v kódu.` }),
+        el("div", { class: "rel-list" }, rows));
+    },
+    body: "",
+  });
 }
 
 async function editNote(node) {
@@ -479,7 +435,7 @@ async function runSearch(query) {
     add(el("button", { class: `search-row k-${node.kind}` },
       el("span", { class: "kind-icon", html: icon(node.kind) }),
       el("span", { class: "grow" }, el("span", { class: "rel-name", text: node.name }),
-        el("small", { text: `${KIND[node.kind].one} · ${app.graph.place(node) || app.graph.name}` }))), () => travel(node));
+        el("small", { text: `${KIND[node.kind].one} · ${app.graph.place(node) || app.graph.name}` }))), () => go(node.id));
   }
   if (texts.length) rows.push(el("div", { class: "search-group", text: `Text v kódu (${texts.length}${texts.length >= 200 ? "+" : ""})` }));
   for (const hit of texts.slice(0, 60)) {
@@ -600,14 +556,9 @@ function bind() {
       el("p", { text: "Toto okno lze zavřít." })));
     window.close();     // works in the application's own window; a browser tab stays with the message
   });
-  const view = () => (document.body.classList.contains("mode-code") ? map : galaxy);
-  $("zoom-in").addEventListener("click", () => view().zoomBy(1.3));
-  $("zoom-out").addEventListener("click", () => view().zoomBy(1 / 1.3));
-  $("zoom-fit").addEventListener("click", () => view().fit(true));
-  $("toggle-outside").addEventListener("change", (event) => {
-    app.showOutside = event.target.checked;
-    if (app.graph && document.body.classList.contains("mode-map")) render();
-  });
+  $("zoom-in").addEventListener("click", () => map.zoomBy(1.3));
+  $("zoom-out").addEventListener("click", () => map.zoomBy(1 / 1.3));
+  $("zoom-fit").addEventListener("click", () => map.fit(true));
   document.addEventListener("keydown", (event) => {
     const typing = event.target.closest("input, textarea, select");
     if (event.key === "Escape" && !typing && !document.querySelector(".dlg-back")) up();
