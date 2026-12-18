@@ -57,7 +57,8 @@ Otevřená část ukáže vlevo kód a vpravo tři záložky.
 
 - **Hodnoty** – texty, čísla a přepínače ano/ne z kódu jako pole formuláře, s názvem, rolí a poznámkou
   z kódu. U textu je uvedeno, kde je v kódu ještě. Text, který kód jinde hledá (klíč), je zamčený.
-  U seznamu a slovníku je formulář **Přidat položku**.
+  U čísla, jehož změna by se v programu neprojevila (je jen výchozí hodnotou, kterou každé použití
+  přepisuje), je to uvedeno. U seznamu a slovníku je formulář **Přidat položku**.
 - **Řádek** – co je řádek, na kterém stojí kurzor: kde leží, co znamenají jeho znaky, odkud se berou
   názvy, které používá.
 - **Okolí** – kde se část používá a co sama používá.
@@ -74,7 +75,9 @@ potvrzení: co se změnilo, co bylo ověřeno, tlačítko pro spuštění testů
   do rozhovoru s AI asistentem nebo se pošle programátorovi. Nic se neodesílá samo.
 - **Historie** obsahuje každé uložení s větou o tom, co se změnilo, a umí soubor vrátit.
 - **Změny** ukazují rozdíl proti poslední verzi odeslané na GitHub, umí soubor vrátit, změny odeslat
-  a stáhnout novinky kolegů. Uložená změna je do odeslání jen v tomto počítači.
+  a stáhnout novinky kolegů. Uložená změna je do odeslání jen v tomto počítači. Odeslání i stažení
+  spojí místní změny se změnami kolegů. Když oba změnili stejné místo, aplikace nic nespojuje: místní
+  změny zůstanou, jak byly, a spojení je práce pro programátora nebo asistenta.
 - **Poznámka** k libovolné části se ukládá do `.mapa-kodu.json` ve složce projektu.
 
 ### Kontrola načtení a testy
@@ -83,6 +86,11 @@ Obojí spouští Python, ve kterém běží aplikace, v samostatném procesu a s
 potřebuje další balíčky, je musí mít v tomto Pythonu nainstalované; jinak aplikace uvede, že kontrolu
 nešlo provést. Testy se spouštějí přes `pytest`, je-li nainstalovaný, jinak přes `unittest`.
 Kontrolu načtení jde pro projekt vypnout v `.mapa-kodu.json`: `{"overeni": {"nacteni": false}}`.
+
+Kontrola načtení zjistí, že se soubory programu dají načíst; kód uvnitř funkcí neprovádí. Testy
+ověří jen to, co autor projektu testy pokryl. Varování před uložením znají několik častých chyb
+(porovnání s hodnotou, která může chybět, posun měsíce v datu, ztracená vložená hodnota v textu,
+číslo zapsané s čárkou). Správnost nové podmínky nebo výpočtu aplikace neposoudí.
 
 ## Co mapa umí přečíst
 

@@ -221,6 +221,12 @@ class ExplainTest(unittest.TestCase):
         here = pyexplain.explain(SETTINGS, 3, sources, "shop/settings.py")
         self.assertIn("Změna této hodnoty se v programu neprojeví.", here["text"])
         self.assertEqual(pyexplain.unused_defaults(SOURCES), [])           # one call relies on the default
+        for more in ("\n\nSAME = limit\n",                                # the function under another name
+                     "\n\ndef other():\n    return TOLERANCE * 2\n",     # the number read elsewhere
+                     "\n\nNAMES = ['TOLERANCE']\n"):                      # the number found by its name
+            changed = dict(sources)
+            changed["shop/work.py"] = text + more
+            self.assertEqual(pyexplain.unused_defaults(changed), [], more)
         self.assertNotIn("neprojeví", pyexplain.explain(SETTINGS, 3, SOURCES, "shop/settings.py")["text"])
         self.assertNotIn("neprojeví", pyexplain.explain(SETTINGS, 2, sources, "shop/settings.py")["text"])
         del text

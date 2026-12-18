@@ -645,12 +645,13 @@ class Assist:
                     rank = 0
                 else:
                     text = item["value"].lower()
+                    # the text as typed first, then the same letters in another case, then longer texts
                     if text == low:
-                        rank = 0
+                        rank = 0 if item["value"] == needle else 1
                     elif text.startswith(low):
-                        rank = 1
+                        rank = 2 if item["value"].startswith(needle) else 3
                     elif any(variant in text for variant in variants):
-                        rank = 2
+                        rank = 4
                     else:
                         continue
                 taken.add((path, item["line"]))

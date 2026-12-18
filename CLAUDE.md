@@ -52,7 +52,9 @@ v režimu `--app`), záložně v prohlížeči.
   a názvem), `signatures()`, `TextIndex` (kde je tentýž text), `containers()`, `add_item()`.
 - `codemap/changes.py` – `describe()` (věta o změně a seznam změněných hodnot), `traps()` (pasti, které
   zápis nepozná), označení změněných znaků pro porovnání.
-- `codemap/pyexplain.py` – `explain()`: co je řádek, kde leží, odkud se berou jeho názvy.
+- `codemap/pyexplain.py` – `explain()`: co je řádek, kde leží, odkud se berou jeho názvy, vstupy zápisu,
+  jehož je řádek součástí, a kde platí výchozí hodnoty; `unused_defaults()`: čísla, jejichž změna se
+  v programu neprojeví (jsou jen výchozí hodnotou vstupu, kterou každé volání přepíše).
 - `codemap/runner.py` – běhy v samostatném procesu s časovým limitem: `load_check()` (import všech modulů
   projektu, i s navrženým textem místo souboru), `TestRun` (pytest nebo unittest), věty o výsledku.
 - `codemap/pyanalysis.py` – Python přes `ast`: části souboru (`Symbol`), odkazy (`Ref`), `PyResolver`
@@ -60,10 +62,14 @@ v režimu `--app`), záložně v prohlížeči.
 - `codemap/braces.py` – jazyky se složenými závorkami (`SPECS`): zamaskování řetězců a komentářů,
   bloky, deklarace podle klíčových slov a hlaviček, `BraceResolver`. HTML = JavaScript uvnitř `<script>`.
 - `codemap/checks.py` – kontrola zápisu před uložením (Python `ast`, JSON, XML, párování závorek),
-  české texty chyb, varování na změnu odsazení.
+  české věty pro časté překlepy (číslo s mezerou nebo čárkou, chybějící čárka, dvojtečka, závorka),
+  `edit_warnings()`: platný zápis, který kód čte jinak, než je napsaný (`20,000`, dva texty za sebou,
+  liché odsazení).
 - `codemap/history.py` – uložené verze (před/po) mimo projekt, porovnání řádků.
-- `codemap/gittools.py` – stav, rozdíl, vrácení souboru, odeslání, stažení, čekající změny kolegů;
-  `explain` překládá chyby gitu.
+- `codemap/gittools.py` – stav, rozdíl, vrácení souboru, čekající změny kolegů (`incoming()` včetně
+  odhadu, zda mění stejné místo). `send()` a `pull()` spojí místní změny se změnami kolegů; když to
+  nejde, vrátí vše do stavu před pokusem (v souborech nikdy nezůstanou značky konfliktu) a řeknou to
+  jednou větou. `explain` překládá chyby gitu.
 - `codemap/textio.py` – čtení a zápis textu se zachováním kódování, BOM a konců řádků; atomický zápis.
 - `codemap/model.py`, `languages.py`, `settings.py` – datové typy, tabulky přípon, nastavení aplikace.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
@@ -138,6 +144,13 @@ v režimu `--app`), záložně v prohlížeči.
   git uživatele.
 - Kontrola načtení a testy používají Python, ve kterém běží aplikace. Projekt s vlastním virtuálním
   prostředím zatím nejde nastavit.
+- Kontrola načtení jen importuje moduly: kód uvnitř funkcí neprovádí a skripty v kořeni projektu,
+  `__main__` a testy nenačítá (potvrzení po uložení to u změněného souboru uvede). Změnu textu, který se
+  páruje s daty mimo kód (název sloupce v tabulce, klíč v souboru), nezachytí načtení ani testy; chrání
+  před ní jen zámek klíčů a seznam stejných textů.
+- `unittest` nenajde testy ve více samostatných složkách, které nejsou balíčky; `pytest` ano.
+- Pasti v `changes.traps()` jsou vyjmenované tvary (porovnání s výsledkem, který může být prázdný, posun
+  měsíce v datu, ztracená vložená hodnota v textu, číslo s čárkou). Jiné logické chyby aplikace nepozná.
 - Role hodnot, stejné texty, přidání položky a vysvětlení řádku umí jen Python. Ostatní jazyky mají
   obecný seznam hodnot a obecné vysvětlení.
 - Jazyky se složenými závorkami čte heuristika: vnořené funkce v JavaScriptu, generika a makra mohou

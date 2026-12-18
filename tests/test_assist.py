@@ -229,6 +229,12 @@ class SearchTest(Workspace):
         self.assertEqual([hit["path"] for hit in found["docs"]["hits"]], ["README.md"])
         self.assertNotIn("code", found, "a line already listed as a value is not listed again")
 
+    def test_the_text_as_typed_comes_before_other_cases_and_longer_texts(self):
+        self.write("obchod/a_stavy.py", 'MALE = "hotovo"\nDELSI = "Hotovo dnes"\nPRESNE = "Hotovo"\n')
+        self.project.graph()
+        hits = self.groups("Hotovo")["values"]["hits"]
+        self.assertEqual([hit["value"] for hit in hits], ["Hotovo", "hotovo", "Hotovo dnes"])
+
     def test_a_number_is_found_with_a_comma_or_a_point(self):
         for query in ("59,9", "59.9"):
             hits = self.groups(query)["values"]["hits"]

@@ -1935,8 +1935,10 @@ def _default_only(project: _Project, path: str, name: str):
         uses.extend((other, item) for item in index.defaults.get(name, ()))
     for other in project.paths():
         found = project.module(other)
-        if found is not None and found.ok and found.indexed().attrs.get(name):
-            return None        # read as module.NAME somewhere
+        if found is not None and found.ok:
+            index = found.indexed()
+            if index.attrs.get(name) or index.strings.get(name):
+                return None    # read as module.NAME, or by its name written as a text, somewhere
     if not uses or reads != len(uses):
         return None
     parts = []
@@ -1947,6 +1949,17 @@ def _default_only(project: _Project, path: str, name: str):
         inputs = [(item.name, item.kind) for item in target["def"].params]
         use = _default_use(project, function, inputs, param, bool(target["def"].owner))
         if not use["known"] or not use["calls"] or use["passing"] != use["calls"]:
+            return None
+        # the function handed over as a value (a callback, another name for it) may be called without the input
+        mentions = called = 0
+        for third in project.paths():
+            module = project.module(third)
+            if module is None or not module.ok:
+                continue
+            index = module.indexed()
+            mentions += index.names.get(function, 0) + index.attrs.get(function, 0) + index.strings.get(function, 0)
+            called += len(index.calls.get(function, ()))
+        if mentions != called:
             return None
         calls = _calls_of(project, function)
         if len(calls) == 1:
