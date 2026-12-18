@@ -149,6 +149,9 @@ v režimu `--app`), záložně v prohlížeči.
   páruje s daty mimo kód (název sloupce v tabulce, klíč v souboru), nezachytí načtení ani testy; chrání
   před ní jen zámek klíčů a seznam stejných textů.
 - `unittest` nenajde testy ve více samostatných složkách, které nejsou balíčky; `pytest` ano.
+- Souvislost míst se stejným textem (`Assist.linked()`) se odvozuje jen z toho, co je v kódu napsané:
+  hledání podle textu, stejný pojmenovaný vstup, stejný seznam, seznam jmenovaný v poznámce u vstupu.
+  Místa bez důvodu může spojovat význam, který aplikace nepozná; proto nic nezaškrtává předem.
 - Pasti v `changes.traps()` jsou vyjmenované tvary (porovnání s výsledkem, který může být prázdný, posun
   měsíce v datu, ztracená vložená hodnota v textu, číslo s čárkou). Jiné logické chyby aplikace nepozná.
 - Role hodnot, stejné texty, přidání položky a vysvětlení řádku umí jen Python. Ostatní jazyky mají

@@ -105,7 +105,14 @@ export function literals(text, tokens, firstLine = 1) {
     const before = text.slice(lineStarts[row], token.start);
     const item = { start: token.start, end: token.end, line: firstLine + row, label: labelFor(before), raw };
     if (token.type === "num") {
-      found.push({ ...item, kind: "number", value: raw });
+      // "-1" after a bracket, a comma or "=" is one negative number; "a - 1" is a subtraction
+      const sign = /(^|[(\[{,=:<>+\-*/%]|\breturn|\bin|\band|\bor|\bnot|\bif|\belse)\s*-\s*$/.exec(before);
+      if (sign) {
+        const minus = lineStarts[row] + before.lastIndexOf("-");
+        found.push({ ...item, start: minus, raw: text.slice(minus, token.end), label: labelFor(text.slice(lineStarts[row], minus)), kind: "number", value: `-${raw}` });
+      } else {
+        found.push({ ...item, kind: "number", value: raw });
+      }
     } else if (token.type === "bool") {
       if (BOOL_PAIRS[raw]) found.push({ ...item, kind: "bool", value: raw, options: [raw, BOOL_PAIRS[raw]] });
     } else {
@@ -140,8 +147,8 @@ function labelFor(before) {
 // The source text of a value after the user changed it; null = the new value is not valid.
 export function literalSource(item, value) {
   if (item.kind === "number") {
-    const cleaned = value.trim().replace(",", ".");
-    return /^\d[\d_]*(\.\d+)?$/.test(cleaned) || /^0[xX][\da-fA-F]+$/.test(cleaned) ? cleaned : null;
+    const cleaned = value.trim().replace(",", ".").replace(/^[\u2212\u2013]/, "-").replace(/^-\s+/, "-");
+    return /^-?\d[\d_]*(\.\d+)?$/.test(cleaned) || /^0[xX][\da-fA-F]+$/.test(cleaned) ? cleaned : null;
   }
   if (item.kind === "bool") return item.options.includes(value) ? value : null;
   if (/[\n\r]/.test(value)) return null;

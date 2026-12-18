@@ -64,7 +64,13 @@ Otevřená část ukáže vlevo kód a vpravo tři záložky.
 - **Okolí** – kde se část používá a co sama používá.
 
 Pod tlačítky aplikace průběžně říká, co rozpracovaná úprava je („Změněn text … na …“), a upozorní,
-když zasahuje do něčeho, na co navazuje jiný kód.
+když zasahuje do něčeho, na co navazuje jiný kód. U nových řádků uvede, pod kterou podmínku nebo
+opakování jsou odsazené.
+
+Když se mění text, který je v kódu i jinde, uložení vypíše ostatní místa s okolními řádky. U místa,
+které s upravovaným podle kódu souvisí, je uveden důvod (kód text hledá, stejný vstup, stejný seznam).
+Zaškrtnutá místa se změní zároveň. Texty v testech aplikace nepřepisuje: test, který čeká starý text,
+potom neprojde a jeho úprava je práce pro asistenta.
 
 **Uložit** (Ctrl+S) postupně: ověří, že se soubor mezitím nezměnil → zkontroluje zápis (chyba se nikdy
 neuloží) → upozorní na odstraněný název, na text, který kód hledá jinde, a na další pasti → zkusí, jestli

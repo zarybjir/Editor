@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { backspaceStep } from "../codemap/web/editor.js";
+import { backspaceStep, scrollForCursor } from "../codemap/web/editor.js";
 import { Graph, atPlaces, plural } from "../codemap/web/graph.js";
 import { indentUnit, lineHelp } from "../codemap/web/guide.js";
 import { literalSource, literals, render, tokenize } from "../codemap/web/highlight.js";
@@ -14,6 +14,24 @@ test("highlight: tokens and safe HTML", () => {
   const html = render(text, tokens);
   assert.ok(html.includes("&lt;") && !html.includes("< b"));
   assert.deepEqual(tokenize("const a = `x ${y}`; // c", "javascript").map((token) => token.type), ["kw", "str", "com"]);
+});
+
+test("values: a negative number keeps its sign, a subtraction does not", () => {
+  const text = "A = -1\nB = f(x, -2.5)\nC = a - 3\nD = [4, -5]\nreturn -6\n";
+  const found = literals(text, tokenize(text, "python"), 1);
+  assert.deepEqual(found.map((item) => [item.label, item.value, text.slice(item.start, item.end)]),
+    [["A", "-1", "-1"], ["f(…)", "-2.5", "-2.5"], ["", "3", "3"], ["D", "4", "4"], ["", "-5", "-5"], ["", "-6", "-6"]]);
+  assert.equal(literalSource(found[0], "-7"), "-7");
+  assert.equal(literalSource(found[0], "\u22127,5"), "-7.5");
+  assert.equal(literalSource(found[0], "7"), "7");
+  assert.equal(literalSource(found[0], "- -7"), null);
+});
+
+test("editor: the cursor is not left under the line numbers", () => {
+  assert.equal(scrollForCursor(500, 300), 300);
+  assert.equal(scrollForCursor(14, 300), 0);
+  assert.equal(scrollForCursor(250, 300), 130);
+  assert.equal(scrollForCursor(14, 0), 0);
 });
 
 test("values: texts, numbers and switches from the code", () => {

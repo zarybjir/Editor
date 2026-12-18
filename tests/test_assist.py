@@ -193,6 +193,46 @@ class SaveTest(Workspace):
         self.assertIsNone(broken["change"])
         self.assertEqual(self.read("obchod/nastaveni.py"), before)
 
+    def test_new_lines_written_under_a_condition_are_named(self):
+        path = "obchod/ceny.py"
+        first = self.line_of(path, "if soucet >= nastaveni.SLEVA_OD")
+        inside = "    if soucet >= nastaveni.SLEVA_OD:\n        return zaokrouhli(soucet * nastaveni.SLEVA_PROCENT / 100)\n" \
+                 "        if soucet > 5000:\n            return 1.0"
+        found = self.assist.assess(path, first, first + 1, inside)
+        self.assertEqual(found["change"]["kind"], "structure")
+        self.assertTrue(found["change"]["inside"].startswith(
+            "Řádky %d–%d jsou odsazené pod ř. %d (jen když platí: if soucet >= nastaveni.SLEVA_OD)" % (
+                first + 2, first + 3, first)), found["change"]["inside"])
+        beside = inside.replace("        if soucet > 5000:\n            return 1.0", "    if soucet > 5000:\n        return 1.0")
+        self.assertEqual(self.assist.assess(path, first, first + 1, beside)["change"]["inside"], "")
+        value = self.line_of("obchod/nastaveni.py", "SLEVA_PROCENT =")
+        self.assertEqual(self.assist.assess("obchod/nastaveni.py", value, value, "SLEVA_PROCENT = 7")["change"]["inside"], "")
+
+    def test_places_of_the_same_text_say_why_they_belong_together(self):
+        self.write("obchod/stavy.py", 'STAVY = ["nový", "hotový"]\nBARVY = {"hotový": "zelená"}\n\n\n'
+                                      'def nalez(\n    stav,       # jeden ze STAVY\n    cena,\n):\n    return stav, cena\n\n\n'
+                                      'def projdi():\n    return nalez("hotový", 1), nalez("hotový", 2), "hotový"\n')
+        self.write("tests/test_stavy.py", 'from obchod.stavy import projdi\n\n\ndef test_projdi():\n'
+                                          '    assert projdi()[2] == "hotový"\n')
+        self.project.graph()
+        path = "obchod/stavy.py"
+        line = self.line_of(path, "return nalez")
+        text = self.project.source(path)["text"].split("\n")[line - 1].replace('nalez("hotový", 1)', 'nalez("vyřízený", 1)')
+        found = self.assist.assess(path, line, line, text)
+        places = {(place["line"], place["col"]): place for place in found["twins"][0]["places"]}
+        reasons = sorted(place["linked"] for place in places.values())
+        self.assertEqual(reasons, ["", "", "STAVY je jmenovaný v poznámce u upravovaného vstupu",
+                                   "kód tento text hledá", "stejný vstup „stav“"])
+        test_place = next(place for place in places.values() if place["test"])
+        self.assertFalse(test_place["replaceable"], "a text in a test is not rewritten")
+        self.assertEqual(test_place["linked"], "")
+        linked = next(place for place in places.values() if place["linked"].startswith("stejný vstup"))
+        self.assertEqual([row["line"] for row in linked["context"]], list(range(line - 2, line + 1)))
+        refused = self.project.save(path, line, line, text, self.project.source(path)["digest"])
+        self.assertFalse(refused["ok"])
+        self.assertIn("je s tímto místem svázaný ještě na 3 místech", refused["problems"][0]["message"])
+        self.assertIn("stejný vstup „stav“", refused["problems"][0]["message"])
+
     def test_a_twin_below_an_edit_that_adds_lines_is_still_found(self):
         self.write("obchod/stavy.py", 'STAVY = ["nový", "hotový"]\n\n\ndef je_novy(stav):\n    return stav == "nový"\n')
         self.project.graph()
@@ -309,6 +349,12 @@ class BriefTest(Workspace):
                                  {"start": line, "end": line, "text": "    return 1.5"})["text"]
         self.assertIn("return 1.5", text)
         self.assertIn("neuloženou úpravou", text)
+        self.assertNotIn("Editor k rozpracované úpravě hlásí", text)
+        value = self.line_of("obchod/nastaveni.py", '"poštou": 89')
+        text = self.assist.brief("obchod/nastaveni.py::DOPRAVA", value, "", "",
+                                 {"start": value, "end": value, "text": '    "balíkem": 89,'})["text"]
+        self.assertIn("Editor k rozpracované úpravě hlásí:", text)
+        self.assertIn("Text „poštou“ je tady klíč nebo hledaný text", text)
         with self.assertRaises(ProjectError):
             self.assist.brief("obchod/neni.py::x")
 

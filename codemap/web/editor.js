@@ -5,6 +5,14 @@ import { indentUnit } from "./guide.js";
 import { el } from "./ui.js";
 
 const LINE = 20;   // height of one line in pixels (the same value is in style.css)
+const PADDING = 14;   // space left of the code (the same value is in style.css)
+
+// Where the code has to be scrolled sideways so that a cursor at x pixels of the text is not hidden under
+// the line numbers; a cursor near the start of a line shows the line from its beginning.
+export function scrollForCursor(x, scrollLeft) {
+  if (x >= scrollLeft + 4) return scrollLeft;
+  return Math.max(0, Math.floor(x - 120));
+}
 
 export class CodeEditor {
   // options: {lang, firstLine, text, onChange(), onCursor(lineIndex), onSave()}
@@ -95,8 +103,24 @@ export class CodeEditor {
     return this.input.value.slice(0, this.input.selectionStart).split("\n").length - 1;
   }
 
+  // The line numbers stay in place over the code, and the browser does not know it: after Home or a click
+  // the cursor may end up under them. The code is then moved so that the cursor and the text before it show.
+  keepCursorVisible() {
+    if (!this.root.scrollLeft) return;
+    if (!this.charWidth) {
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = getComputedStyle(this.input).font;
+      this.charWidth = context.measureText("0").width || 7.8;
+    }
+    const before = this.input.value.slice(0, this.input.selectionStart);
+    const column = before.slice(before.lastIndexOf("\n") + 1).replace(/\t/g, "    ").length;
+    const left = scrollForCursor(PADDING + column * this.charWidth, this.root.scrollLeft);
+    if (left !== this.root.scrollLeft) this.root.scrollLeft = left;
+  }
+
   cursorMoved() {
     const line = this.cursorLine();
+    this.keepCursorVisible();
     this.current.style.transform = `translateY(${line * LINE}px)`;
     if (line !== this.lastLine || this.input.value !== this.lastText) {
       this.lastLine = line;
@@ -113,6 +137,7 @@ export class CodeEditor {
     for (let at = 0; at < Math.min(index, lines.length); at += 1) position += lines[at].length + 1;
     this.input.setSelectionRange(position, position);
     this.root.scrollTop = Math.max(0, index * LINE - this.root.clientHeight / 3);
+    this.root.scrollLeft = 0;
     if (focus) this.input.focus({ preventScroll: true });
     this.cursorMoved();
     this.current.classList.remove("flash");

@@ -220,20 +220,36 @@ export class CodePanel {
 
   // --- the box under the buttons
 
-  placeRow(place, checkable) {
+  placeRow(place, checkable, again = false) {
     const role = ROLE[place.role];
-    const open = el("button", {
-      class: "place-open", type: "button", title: "Otevřít místo v kódu",
-      onclick: () => this.app.go(place.node || place.path, { line: place.line, wholeFile: !place.leaf }),
-    },
-    el("code", { text: place.code }),
-    el("small", { text: `${place.path} · ř. ${place.line}${place.part ? ` · ${place.part}` : ""}${role ? ` · ${role[0]}` : ""}` }));
-    if (!checkable) return el("div", { class: "place" }, open);
+    const named = place.name && place.name.length <= 40 ? ` ${place.name}` : "";
+    const group = place.group && place.group !== place.name && /^[\w.]+$/.test(place.group) ? ` v ${place.group}` : "";
+    const where = `${place.path} · ř. ${place.line}${again ? " (další výskyt na řádku)" : ""}${place.part ? ` · ${place.part}` : ""}${role ? ` · ${role[0]}${named}${group}` : ""}`;
+    const text = [el("code", { text: place.code }), el("small", { text: where }),
+      place.linked ? el("small", { class: "place-linked", text: `Souvisí: ${place.linked}.` }) : null];
+    if (!checkable) {
+      return el("div", { class: "place" }, el("button", {
+        class: "place-open", type: "button", title: "Otevřít místo v kódu",
+        onclick: () => this.app.go(place.node || place.path, { line: place.line, wholeFile: !place.leaf }),
+      }, text));
+    }
+    // while an edit waits for its confirmation the place is shown here: leaving would discard the edit
+    const around = (place.context || []).length > 1 ? el("details", { class: "place-around" },
+      el("summary", { text: "okolní řádky" }),
+      el("pre", {}, place.context.map((row) => el("span", { class: row.line === place.line ? "here" : "", text: `${String(row.line).padStart(4)}  ${row.text}\n` })))) : null;
+    if (place.test) return el("div", { class: "place plain" }, el("div", { class: "place-open" }, text, around));
     const box = el("input", { type: "checkbox", "aria-label": "Změnit i zde", disabled: !place.replaceable });
     box.dataset.path = place.path;
     box.dataset.line = place.line;
     box.dataset.col = place.col;
-    return el("label", { class: "place", title: place.replaceable ? "Změnit text i na tomto místě" : "Tento zápis aplikace sama přepsat neumí." }, box, open);
+    return el("div", { class: "place" },
+      el("label", { class: "place-pick", title: place.replaceable ? "Změnit text i na tomto místě" : "Tento zápis aplikace sama přepsat neumí." }, box),
+      el("div", { class: "place-open" }, text, around));
+  }
+
+  placeRows(places, checkable) {
+    return places.map((place, index) => this.placeRow(place, checkable,
+      index > 0 && places[index - 1].path === place.path && places[index - 1].line === place.line));
   }
 
   twinBlock(twin, checkable) {
@@ -243,19 +259,19 @@ export class CodePanel {
     if (!twin.places.length) {
       return el("p", { class: "fact", text: `Text ${quoted(twin.old, 40)} se jinde v kódu nepoužívá.` });
     }
-    const sought = program.filter((place) => place.role === "key" || place.role === "lookup");
+    const sought = program.filter((place) => place.linked || place.role === "key" || place.role === "lookup");
     const lead = `Text ${quoted(twin.old, 40)} je v kódu ještě na ${atPlaces(twin.places.length)}`
-      + `${sought.length ? `; na ${sought.length} z nich ho kód hledá nebo podle něj páruje. Po změně jen na jednom místě ho tam nenajde` : ""}.`;
+      + `${sought.length ? `; ${sought.length} z nich s tímto místem ${sought.length === 1 ? "souvisí" : "souvisejí"} (důvod je u řádku). Po změně jen tady si přestanou odpovídat` : ""}.`;
     const groups = [];
-    if (program.length) groups.push(el("div", { class: "place-list" }, program.map((place) => this.placeRow(place, checkable))));
+    if (program.length) groups.push(el("div", { class: "place-list" }, this.placeRows(program, checkable)));
     if (tests.length) {
       groups.push(el("details", { class: "place-fold" },
-        el("summary", { text: `Testy (${tests.length}) – kód, který hlídá, že program dává stále stejné výsledky. Starý text v nich zůstane.` }),
-        el("div", { class: "place-list" }, tests.map((place) => this.placeRow(place, checkable)))));
+        el("summary", { text: `Testy (${tests.length}) – kód, který hlídá, že program dává stále stejné výsledky. Starý text v nich zůstane; test, který ho čeká, potom neprojde a jeho úprava je práce pro asistenta.` }),
+        el("div", { class: "place-list" }, this.placeRows(tests, checkable))));
     }
     return el("details", { class: `twin${sought.length ? " sought" : ""}`, open: sought.length > 0 || checkable },
       el("summary", { text: lead }),
-      checkable ? el("p", { class: "muted", text: "Zaškrtnutá místa se změní zároveň. Stejný text může jinde znamenat něco jiného; to aplikace nepozná." }) : null,
+      checkable ? el("p", { class: "muted", text: "Zaškrtnutá místa se změní zároveň. Stejný text může jinde znamenat něco jiného (jiný sloupec, jiný stav); u řádků bez důvodu to aplikace nepozná." }) : null,
       groups);
   }
 
@@ -273,9 +289,10 @@ export class CodePanel {
       } else {
         const rows = [el("p", { class: "fact lead", text: data.change.sentence })];
         for (const twin of data.twins) rows.push(this.twinBlock(twin, false));
-        for (const trap of data.traps) rows.push(el("p", { class: "fact warn", text: trap.message }));
+        if (data.change.inside) rows.push(el("p", { class: "fact", text: data.change.inside }));
+        for (const trap of data.traps) rows.push(el("p", { class: "fact warn", text: `ř. ${trap.line}: ${trap.message}` }));
         if (data.change.kind === "structure") rows.push(this.handover());
-        const warn = data.traps.length || data.twins.some((twin) => twin.places.some((place) => !place.test && (place.role === "key" || place.role === "lookup")));
+        const warn = data.traps.length || data.twins.some((twin) => twin.places.some((place) => !place.test && (place.linked || place.role === "key" || place.role === "lookup")));
         parts.push(el("div", { class: `note${warn ? " warning" : ""}` }, rows));
       }
     } else if (!this.dirty && this.receipt) {
@@ -323,19 +340,23 @@ export class CodePanel {
     el("span", { class: "problem-line", text: `Řádek ${problem.line}` }),
     el("span", { class: "problem-text" }, problem.message,
       problem.detail ? el("small", { title: "Původní hlášení jazyka", text: problem.detail }) : null)));
-    const lead = onlyWarnings ? "Zápis je v pořádku, ale změna zasahuje do něčeho, na co navazuje jiný kód:"
-      : "Soubor nejde uložit, v zápisu je chyba:";
     const blocks = (twins || []).filter((twin) => twin.places.length).map((twin) => this.twinBlock(twin, true));
+    const lead = !onlyWarnings ? "Soubor nejde uložit, v zápisu je chyba:"
+      : blocks.length ? "Zápis je v pořádku, ale změna zasahuje do něčeho, na co navazuje jiný kód:"
+        : "Zápis je v pořádku. Před uložením ke zvážení:";
     const picked = () => [...this.statusBox.querySelectorAll(".place input:checked")]
       .map((box) => ({ path: box.dataset.path, line: Number(box.dataset.line), col: Number(box.dataset.col) }));
-    const also = el("button", { class: "btn primary", text: "Uložit a změnit i označená místa", hidden: true, onclick: () => this.save(true, picked()) });
+    const also = el("button", { class: "btn primary", text: "Uložit a změnit i označená místa", disabled: true, hidden: !blocks.length,
+      title: "Nejdřív zaškrtnout místa, která se mají změnit zároveň", onclick: () => this.save(true, picked()) });
     const force = canForce ? el("button", { class: "btn", text: blocks.length ? "Uložit jen tady" : "Uložit i tak", onclick: () => this.save(true) }) : null;
+    const inside = onlyWarnings && this.assessment && this.assessment.change ? this.assessment.change.inside : "";
     const box = el("div", { class: `problems ${onlyWarnings ? "warning" : "error"}` },
-      el("p", { class: "problems-lead", text: lead }), rows, blocks,
+      el("p", { class: "problems-lead", text: lead }), rows,
+      inside ? el("p", { class: "fact", text: inside }) : null, blocks,
       onlyWarnings ? el("p", { class: "fact" }, el("button", { class: "linkish", type: "button", text: "Zadání pro asistenta", onclick: () => this.brief() }),
         " připraví popis místa pro toho, kdo kód umí číst.") : null,
       force ? el("div", { class: "problems-foot" }, also, force) : null);
-    box.addEventListener("change", () => { also.hidden = !picked().length; });
+    box.addEventListener("change", () => { also.disabled = !picked().length; });
     return box;
   }
 

@@ -933,9 +933,55 @@ def _nodes_on(tree: ast.AST, lines: set) -> list:
     return out
 
 
-def _compare_traps(nodes: list, sources: dict, signatures) -> list:
+def _proves(test, key: str) -> bool:
+    """True when a condition that holds means the value written as `key` is not empty."""
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        return any(_proves(value, key) for value in test.values)
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.IsNot, ast.NotEq)) \
+            and isinstance(test.comparators[0], ast.Constant) and test.comparators[0].value is None:
+        return ast.dump(test.left) == key
+    return ast.dump(test) == key
+
+
+def _guarded(side, node, parents: dict) -> bool:
+    """True when the comparison is reached only after the same value was found not to be empty:
+    ``x is not None and x > 1``, ``x and x > 1``, the same under an ``if`` or in the filter of a list."""
+    key = ast.dump(side)
+    child = node
+    parent = parents.get(id(child))
+    while parent is not None and not isinstance(parent, _FUNCTIONS + (ast.Lambda, ast.ClassDef)):
+        if isinstance(parent, ast.BoolOp) and isinstance(parent.op, ast.And):
+            for value in parent.values:
+                if value is child:
+                    break
+                if _proves(value, key):
+                    return True
+        elif isinstance(parent, (ast.If, ast.While)):
+            if any(item is child for item in parent.body) and _proves(parent.test, key):
+                return True
+        elif isinstance(parent, ast.IfExp):
+            if parent.body is child and _proves(parent.test, key):
+                return True
+        elif isinstance(parent, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            inside = child is getattr(parent, "elt", None) or child is getattr(parent, "key", None) \
+                or child is getattr(parent, "value", None)
+            if inside and any(_proves(test, key) for generator in parent.generators for test in generator.ifs):
+                return True
+        elif isinstance(parent, ast.comprehension):
+            for test in parent.ifs:
+                if test is child:
+                    break
+                if _proves(test, key):
+                    return True
+        child = parent
+        parent = parents.get(id(child))
+    return False
+
+
+def _compare_traps(nodes: list, sources: dict, signatures, tree=None) -> list:
     out = []
     known: dict = {}
+    parents = None
     for node in nodes:
         if not isinstance(node, ast.Compare):
             continue
@@ -956,9 +1002,17 @@ def _compare_traps(nodes: list, sources: dict, signatures) -> list:
                     known[name] = _returns_nothing(name, sources)
                 if not known[name]:
                     continue
-                what = "porovnání s číslem" if _is_number(other) or _negative(other) else "porovnání"
+                if tree is not None:
+                    if parents is None:
+                        parents = {id(child): parent for parent in ast.walk(tree)
+                                   for child in ast.iter_child_nodes(parent)}
+                    if _guarded(side, node, parents):
+                        continue
+                number = _is_number(other) or _negative(other)
+                what = "porovnání s číslem" if number else "porovnání"
+                remedy = " Zápis (%s(…) or 0) použije místo prázdné hodnoty nulu." % name if number else ""
                 out.append(_trap(side.lineno, "%s může vrátit prázdnou hodnotu; %s by v tom případě program "
-                                              "zastavilo." % (name, what)))
+                                              "zastavilo.%s" % (name, what, remedy)))
     return out
 
 
@@ -1296,7 +1350,7 @@ def _traps(path, old, new, signatures, sources) -> list:
     nodes = _nodes_on(new_tree, added)
     project = dict(sources) if isinstance(sources, dict) else {}
     project[path] = new_text
-    found = _compare_traps(nodes, project, signatures)
+    found = _compare_traps(nodes, project, signatures, new_tree)
     found += _date_traps(nodes)
     found += _key_traps(nodes, added, _named_collections(new_tree))
     fields = _fields_possible(old_text, new_side, hunks)

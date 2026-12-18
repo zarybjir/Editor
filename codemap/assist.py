@@ -19,6 +19,7 @@ from .languages import is_code, language_of
 from .model import CLASS, CODE, FUNCTION, SEP, VALUE, ProjectError as AssistError
 
 SOUGHT = ("key", "lookup")           # roles of a text that other code finds by its exact wording
+LINE_PREFIX = re.compile(r"^ř\. \d+: ")
 NUMBER_QUERY = re.compile(r"-?\d+(?:[.,]\d+)?")
 HIT_LIMITS = {"values": 300, "code": 150, "docs": 80, "tests": 80}
 TWIN_LIMIT = 12                      # changed texts whose other places are listed for one edit
@@ -237,15 +238,52 @@ class Assist:
                 source = self.literal_at(place)
                 place.update(self.node_at(place["path"], place["line"]))
                 place["code"] = self.line_text(place["path"], place["line"])
-                place["replaceable"] = bool(source and literal_source(source["raw"], new) is not None
+                # texts in tests are left as they are: a test that expects the old text then says so
+                place["replaceable"] = bool(not place["test"] and source
+                                            and literal_source(source["raw"], new) is not None
                                             and source["pieces"] == 1 and not source.get("nested"))
+                place["context"] = self.context(place["path"], place["line"])
                 places.append(place)
-            places.sort(key=lambda place: (place["test"], place["role"] not in SOUGHT, place["path"], place["line"]))
+            source = self.literal_at(own) if own else None
+            comment = (source or {}).get("comment") or value.get("comment") or ""
+            for place in places:
+                place["linked"] = self.linked(own, comment, place)
+            places.sort(key=lambda place: (place["test"], not place["linked"], place["path"], place["line"],
+                                           place["col"]))
             out.append({"old": old, "new": new, "line": value.get("line") or 1, "places": places,
                         "role": own["role"] if own else ""})
         if skipped:
             out.append({"old": "", "new": "", "line": 1, "places": [], "role": "", "skipped": skipped})
         return out
+
+    def context(self, path: str, line: int, around: int = 2) -> list:
+        """The lines around a place, so that it can be judged without leaving an unsaved edit."""
+        lines = self.texts.get(path, "").split("\n")
+        if lines and not lines[-1]:
+            lines.pop()            # the end of the last line, not a line
+        first, last = max(1, line - around), min(len(lines), line + around)
+        return [{"line": number, "text": lines[number - 1][:200]} for number in range(first, last + 1)]
+
+    @staticmethod
+    def linked(own, comment: str, place: dict) -> str:
+        """Why a place with the same text belongs to the edited one, "" when nothing in the code says so.
+        Only what is written in the code counts: a lookup, the same named input, the same collection, or
+        a collection that the note at the edited value names."""
+        if place["test"]:
+            return ""
+        if place["role"] in SOUGHT:
+            return "kód tento text hledá"
+        if own is None:
+            return ""
+        group = place.get("group") or ""
+        if own["role"] in ("arg", "named", "default") and place["role"] in ("arg", "named", "default") \
+                and own.get("name") and own["name"] == place.get("name"):
+            return "stejný vstup „%s“" % own["name"]
+        if group and group.isidentifier() and own.get("group") == group and own["role"] == place["role"] == "item":
+            return "stejný seznam %s" % group
+        if group and group.isidentifier() and re.search(r"\b%s\b" % re.escape(group), comment):
+            return "%s je jmenovaný v poznámce u upravovaného vstupu" % group
+        return ""
 
     def literal_at(self, place: dict):
         for item in self.literals.get(place["path"], ()):
@@ -260,9 +298,18 @@ class Assist:
             rest = [place for place in twin["places"]
                     if not place["test"] and (place["path"], place["line"], place["col"]) not in picked]
             sought = [place for place in rest if place["role"] in SOUGHT]
+            linked = [place for place in rest if place.get("linked")]
             where = ", ".join("%s ř. %d" % (place["path"], place["line"]) for place in (sought or rest)[:3])
             more = " a další" if len(sought or rest) > 3 else ""
-            if sought:
+            if len(linked) > len(sought):
+                listed = ", ".join("%s ř. %d – %s" % (place["path"], place["line"], place["linked"])
+                                   for place in linked[:4])
+                warnings.append(checks.problem(
+                    twin["line"], "Text %s je s tímto místem svázaný ještě na %s (%s%s). Po změně jen tady si "
+                                  "přestanou odpovídat." % (quoted(twin["old"]), places_text(len(linked)), listed,
+                                                            " a další" if len(linked) > 4 else ""),
+                    severity="warning"))
+            elif sought:
                 warnings.append(checks.problem(
                     twin["line"], "Text %s kód hledá nebo podle něj páruje ještě na %s (%s%s). Po změně jen tady "
                                   "ho tam nenajde." % (quoted(twin["old"]), places_text(len(sought)), where, more),
@@ -296,7 +343,29 @@ class Assist:
             written = []
         commas = {item["line"] for item in written if "dvě čísla" in item["message"]}
         found = [item for item in found if not ("dvě čísla" in item["message"] and item["line"] in commas)]
-        return sorted(found + written, key=lambda item: item["line"])
+        out = []
+        for item in sorted(found + written, key=lambda item: item["line"]):
+            # the page prints the line itself; the sentence does not repeat it
+            out.append(dict(item, message=LINE_PREFIX.sub("", item["message"])))
+        return out
+
+    def inside(self, path: str, old: str, new: str, change: dict) -> str:
+        """For new lines of code: the sentence about the block they were written into, "" when there is none.
+        A new line takes the indentation of the line above it, so it may belong to a condition by accident."""
+        lines = change.get("code_lines") or []
+        if change.get("kind") != "structure" or not lines or new.count("\n") <= old.count("\n"):
+            return ""
+        try:
+            where = pyexplain.explain(new, lines[0], None, path).get("where") or []
+        except Exception:      # noqa: BLE001 - a note that cannot be made is left out
+            return ""
+        blocks = [item for item in where if not item["text"].startswith(("funkce ", "třída "))]
+        if not blocks or blocks[-1]["line"] in (change.get("lines") or []):
+            return ""
+        block = blocks[-1]
+        span = "Řádek %d je odsazený" % lines[0] if len(lines) == 1 else "Řádky %d–%d jsou odsazené" % (lines[0], lines[-1])
+        return "%s pod ř. %d (%s), %s tedy jen s ním. Kam řádek patří, určuje počet mezer na jeho začátku." % (
+            span, block["line"], block["text"], "provede se" if len(lines) == 1 else "provedou se")
 
     def assess(self, path: str, start: int, end: int, text: str) -> dict:
         file, new_text, _ = self.compose(path, start, end, text)
@@ -307,6 +376,8 @@ class Assist:
         python = language_of(path) == "python"
         twins = self.twins(path, change) if python else []
         traps = self.project.removed_warnings(path, new_text) + self.traps(path, file.text, new_text)
+        if python:
+            change["inside"] = self.inside(path, file.text, new_text, change)
         return {"problems": [], "change": change, "twins": twins, "traps": traps}
 
     def explain(self, path: str, line: int, start=None, end=None, text=None) -> dict:
@@ -710,11 +781,23 @@ class Assist:
         what = "%s `%s`" % (KIND_NAMES.get(symbol.kind, "část"), symbol.qual) if symbol else "celý soubor"
         out.append("- Soubor `%s`, %s, řádky %d–%d." % (path, what, first, last))
         if symbol and symbol.doc:
-            out.append("- Popis části: %s" % " ".join(symbol.doc.split())[:300])
+            doc = " ".join(symbol.doc.split())
+            out.append("- Popis části: %s" % (doc if len(doc) <= 300 else doc[:299].rstrip() + "…"))
         if line:
             out.append("- Jde o řádek %d: `%s`" % (line, lines[line - 1].strip()[:200]))
         if sentence:
             out.append("- %s úprava v editoru: %s" % ("Rozpracovaná (neuložená)" if unsaved else "Poslední uložená", sentence))
+        if unsaved:
+            try:
+                judged = self.assess(path, int(edit["start"]), int(edit["end"]), str(edit["text"]))
+            except Exception:      # noqa: BLE001 - the assignment is written without the editor's remarks
+                judged = {"problems": [], "traps": [], "twins": [], "change": None}
+            said = ["ř. %d: %s" % (item["line"], item["message"]) for item in judged["problems"] + judged["traps"]]
+            said += [item["message"] for item in self.twin_warnings(judged["twins"], set())]
+            if (judged.get("change") or {}).get("inside"):
+                said.append(judged["change"]["inside"])
+            if said:
+                out += ["", "Editor k rozpracované úpravě hlásí:"] + ["- %s" % text for text in said[:12]]
         out.append("")
         shown_first, shown_last = first, last
         if last - first + 1 > BRIEF_LINES:

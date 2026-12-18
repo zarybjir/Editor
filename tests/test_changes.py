@@ -135,6 +135,23 @@ class TrapsTest(unittest.TestCase):
         self.assertEqual(traps("    notes = []\n", "    notes = []\n    if any((to_float(r) or 0.0) > 20000 for r in rows):\n        notes.append(1)\n"), [])
         self.assertEqual(traps("    notes = []\n", "    notes = []\n    if any(whole(r) > 20000 for r in rows):\n        notes.append(1)\n"), [])
 
+    def test_no_trap_when_the_value_was_found_not_empty_first(self):
+        for condition in ("any(to_float(r) is not None and to_float(r) > 20000 for r in rows)",
+                          "any(to_float(r) and to_float(r) > 20000 for r in rows)",
+                          "[r for r in rows if to_float(r) is not None if to_float(r) > 2]",
+                          "[to_float(r) > 2 for r in rows if to_float(r) is not None]",
+                          "(to_float(today) > 2 if to_float(today) is not None else False)"):
+            self.assertEqual(traps("    notes = []\n", "    notes = []\n    if %s:\n        notes.append(1)\n" % condition),
+                             [], condition)
+        nested = "    notes = []\n    if to_float(today) is not None:\n        if to_float(today) > 2:\n            notes.append(1)\n"
+        self.assertEqual(traps("    notes = []\n", nested), [])
+        for condition in ("any(to_float(r) > 20000 and to_float(r) is not None for r in rows)",     # checked too late
+                          "any(to_float(today) is not None and to_float(r) > 20000 for r in rows)",  # another value
+                          "any(to_float(r) is not None or to_float(r) > 20000 for r in rows)"):
+            found = traps("    notes = []\n", "    notes = []\n    if %s:\n        notes.append(1)\n" % condition)
+            self.assertEqual(len(found), 1, condition)
+        self.assertIn("(to_float(…) or 0)", found[0]["message"])
+
     def test_month_minus_one_inside_a_date(self):
         found = traps("datetime(today.year, today.month, 1)", "datetime(today.year, today.month - 1, 1)")
         self.assertEqual(len(found), 1)
