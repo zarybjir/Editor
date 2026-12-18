@@ -29,7 +29,8 @@ function listOf(rows, empty) {
 }
 
 // model: { node, name, kindText, where, desc, note, problem, inside, actions: [element], marked: id | null,
-//          parts: [{node, sub}], usedBy: [{node, sub, link}], uses: [{node, sub, link}], sides: boolean, canAdd: text | "" }
+//          parts: [{node, sub}], usedBy: [{node, sub, link}], uses: [{node, sub, link}], sides: boolean, canAdd: text | "",
+//          extra: element shown between the card and the content | null }
 // handlers: onOpen(id), onLink(link), onAdd()
 export function renderLevel(host, model, handlers) {
   const { node } = model;
@@ -39,7 +40,7 @@ export function renderLevel(host, model, handlers) {
     guess: item.link.guess,
     badge: el("button", { class: "lv-count", title: "Ukázat přesná místa v kódu", text: `${item.link.count}×`, onclick: () => handlers.onLink(item.link) }),
   });
-  const add = model.canAdd ? el("button", { class: "btn primary", id: "lv-add", text: model.canAdd, onclick: handlers.onAdd }) : null;
+  const add = model.canAdd ? el("button", { class: "btn", id: "lv-add", text: model.canAdd, onclick: handlers.onAdd }) : null;
   const here = el("section", { class: `lv-box lv-card k-${node.kind}` },
     el("div", { class: "kind-line", title: KIND[node.kind].plain }, el("span", { class: "kind-icon", html: icon(node.kind) }), model.kindText),
     el("h2", { text: model.name }),
@@ -53,7 +54,7 @@ export function renderLevel(host, model, handlers) {
     el("header", { class: "lv-head" }, el("h3", { text: `Obsah (${parts.length})` }),
       model.inside ? el("p", { text: `Celkem ${model.inside}.` }) : null),
     listOf(parts, "Nic dalšího tu není."));
-  const view = el("div", { class: "level" }, el("div", { class: "lv-column" }, here, inside));
+  const view = el("div", { class: "level" }, el("div", { class: "lv-column" }, here, model.extra || null, inside));
   if (model.sides) {
     const fold = (title, hint, rows, empty) => el("details", { class: "lv-box lv-fold" },
       el("summary", {}, el("strong", { text: `${title} (${rows.length})` }), el("span", { text: hint })),

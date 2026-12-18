@@ -1,10 +1,24 @@
 # Mapa kódu
 
-Aplikace pro čtení a úpravu kódu bez znalosti programování. Projekt ukazuje jako mapu: od složek přes
-soubory a třídy až k jednotlivým funkcím. Šipky mezi částmi ukazují, co na co navazuje. Na nejnižší
-úrovni je vidět samotný kód, který jde upravit a bezpečně uložit.
+Aplikace pro čtení a úpravu kódu bez znalosti programování. Kód projektu ukazuje po částech – složky,
+soubory, třídy, funkce a hodnoty – a u každé části, kde se používá a co používá ona. Texty a čísla
+zapsané v kódu se upravují jako pole formuláře. Před uložením aplikace změnu zkontroluje, řekne běžnou
+větou, co se změnilo, a každé uložení jde vrátit.
 
-Běží na vlastním počítači, nic neposílá na internet (kromě odeslání změn na GitHub, pokud o ně požádáte).
+Běží na vlastním počítači, nic neposílá na internet (kromě odeslání změn na GitHub na vyžádání).
+
+## Co jde změnit a co aplikace ověří
+
+| Změna | Jak se dělá | Co aplikace ověří |
+| --- | --- | --- |
+| Text, který program zobrazuje | hledání podle znění → pole v záložce Hodnoty | že se změnil jen text; kde je tentýž text ještě; že se program načte |
+| Číslo, přepínač ano/ne | pole v záložce Hodnoty | že se změnila jen hodnota; že se program načte; testy projektu |
+| Položka seznamu nebo slovníku | tlačítko Přidat položku | zápis (uvozovky, čárky) udělá aplikace |
+| Text, který je zároveň klíč | pole je zamčené; po odemknutí aplikace nabídne změnu na všech místech | vypíše místa, kde kód stejný text hledá |
+| Podmínka, výpočet, nové chování | ručně v kódu, nebo přes Zadání pro asistenta | jen zápis, načtení programu a testy – ne to, jestli kód dělá, co má |
+
+Aplikace nikdy netvrdí, že změna „funguje“. Říká jen to, co ověřila: zápis, načtení programu a výsledek
+testů. Prošlé testy znamenají, že se nerozbilo nic z toho, co hlídají.
 
 ## Spuštění
 
@@ -21,37 +35,54 @@ ukázkový projekt `examples/obchod`, na kterém jde všechno vyzkoušet.
 
 Projekt je složka s kódem – typicky složka stažená z GitHubu (`git clone …`).
 
-## Jak se s mapou pracuje
+## Procházení projektu
 
-1. **Nahoře je vybraná část** (složka, soubor, třída) s popisem.
-2. **Seznam Obsah** ukazuje, co je uvnitř. Kliknutí na řádek vede dovnitř; u funkce nebo hodnoty se
-   otevře její kód.
-3. **Nový soubor / Nová funkce nebo hodnota** – tlačítko u vybrané části. Název se převede do podoby,
-   kterou kód snese (bez mezer a diakritiky), a na konec souboru se vloží připravená kostra.
-   Funkce a hodnoty jde přidávat do souborů Python a JavaScript.
-4. **Kde se používá / Co sama používá** – dva rozbalovací seznamy dole. Číslo u řádku vypíše konkrétní
-   řádky kódu. Štítek „pravděpodobně“ znamená vazbu odhadnutou podle názvu.
-5. **Zpět** vede řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc. Pojmy z kódu mají
-   vysvětlení po najetí myší na štítek a v Nápovědě.
-6. **Hledání** (klávesa `/`) najde části podle názvu i podle textu v kódu. Kdo chce změnit nápis,
-   který vidí v programu, napíše ho do hledání a dostane se přímo na místo, odkud se bere.
+- Nahoře je vybraná část (složka, soubor, třída) s popisem, pod ní seznam **Obsah**. Řádek seznamu vede
+  dovnitř; u funkce nebo hodnoty se otevře její kód.
+- **Kde se používá / Co sama používá** jsou dva rozbalovací seznamy. Číslo u řádku vypíše konkrétní
+  řádky kódu. Štítek „pravděpodobně“ znamená vazbu odhadnutou podle názvu.
+- **Hledání** (klávesa `/`) rozlišuje, co nález je: text nebo číslo zapsané v programu (s rolí – hodnota,
+  klíč, výchozí hodnota), část kódu podle názvu, ostatní řádky kódu, dokumentace a testy. Číslo se najde
+  s čárkou i s tečkou. U každé skupiny je celkový počet nálezů.
+- První obrazovka projektu má oddíl **Stav projektu**: neodeslané změny, testy projektu a přehled toho,
+  co aplikace u změny ověří.
+- **Nový soubor / Nová funkce nebo hodnota** – tlačítko u vybrané části. Název se převede do podoby,
+  kterou kód snese, a na konec souboru se vloží připravená kostra (Python a JavaScript).
+- Zpět vede řádek s cestou nahoře, tlačítko „O úroveň výš“ a klávesa Esc. Pojmy z kódu vysvětluje
+  okno **Pojmy** a nápověda po najetí myší.
 
-## Jak se upravuje kód
+## Úprava kódu
 
-Otevřená funkce (nebo hodnota) ukáže vlevo své okolí – kdo ji používá a co používá ona – a vpravo kód.
+Otevřená část ukáže vlevo kód a vpravo tři záložky.
 
-- Záložka **Hodnoty** vypíše texty, čísla a přepínače ano/ne z kódu jako políčka formuláře.
-  Změna hodnoty v políčku je nejbezpečnější úprava.
-- Záložka **Řádek** vysvětluje řádek, na kterém je kurzor, a odkazuje na části, které řádek používá.
-- Záložka **Pravidla** shrnuje, na co si v daném jazyce dát pozor (odsazení, závorky, uvozovky).
-- **Zkontrolovat** ověří zápis bez uložení. **Uložit** (Ctrl+S) ukládá jen po úspěšné kontrole:
-  při chybě v zápisu se neuloží nic a chybný řádek se označí. Když úprava odstraní název, který
-  používá jiný kód, aplikace na to upozorní a uložení chce potvrdit.
-- **Historie** obsahuje každé uložení a umí soubor vrátit do stavu před ním.
-- **Změny** ukazují rozdíl proti poslední verzi odeslané na GitHub, umí soubor vrátit, změny
-  odeslat (`commit` + `push`) a stáhnout novinky (`pull`).
-- **Poznámka** k libovolné části se ukládá do `.mapa-kodu.json` ve složce projektu, zobrazuje se
-  na mapě a prohledává se.
+- **Hodnoty** – texty, čísla a přepínače ano/ne z kódu jako pole formuláře, s názvem, rolí a poznámkou
+  z kódu. U textu je uvedeno, kde je v kódu ještě. Text, který kód jinde hledá (klíč), je zamčený.
+  U seznamu a slovníku je formulář **Přidat položku**.
+- **Řádek** – co je řádek, na kterém stojí kurzor: kde leží, co znamenají jeho znaky, odkud se berou
+  názvy, které používá.
+- **Okolí** – kde se část používá a co sama používá.
+
+Pod tlačítky aplikace průběžně říká, co rozpracovaná úprava je („Změněn text … na …“), a upozorní,
+když zasahuje do něčeho, na co navazuje jiný kód.
+
+**Uložit** (Ctrl+S) postupně: ověří, že se soubor mezitím nezměnil → zkontroluje zápis (chyba se nikdy
+neuloží) → upozorní na odstraněný název, na text, který kód hledá jinde, a na další pasti → zkusí, jestli
+se program s touto změnou načte → zapíše soubor a uloží verzi do Historie. Po uložení zůstane na obrazovce
+potvrzení: co se změnilo, co bylo ověřeno, tlačítko pro spuštění testů a **Vrátit toto uložení**.
+
+- **Zadání pro asistenta** připraví text s popisem místa, kódem části, jejím okolím a testy. Vkládá se
+  do rozhovoru s AI asistentem nebo se pošle programátorovi. Nic se neodesílá samo.
+- **Historie** obsahuje každé uložení s větou o tom, co se změnilo, a umí soubor vrátit.
+- **Změny** ukazují rozdíl proti poslední verzi odeslané na GitHub, umí soubor vrátit, změny odeslat
+  a stáhnout novinky kolegů. Uložená změna je do odeslání jen v tomto počítači.
+- **Poznámka** k libovolné části se ukládá do `.mapa-kodu.json` ve složce projektu.
+
+### Kontrola načtení a testy
+
+Obojí spouští Python, ve kterém běží aplikace, v samostatném procesu a s časovým limitem. Projekt, který
+potřebuje další balíčky, je musí mít v tomto Pythonu nainstalované; jinak aplikace uvede, že kontrolu
+nešlo provést. Testy se spouštějí přes `pytest`, je-li nainstalovaný, jinak přes `unittest`.
+Kontrolu načtení jde pro projekt vypnout v `.mapa-kodu.json`: `{"overeni": {"nacteni": false}}`.
 
 ## Co mapa umí přečíst
 
@@ -75,7 +106,7 @@ Výchozí vzhled je světlý. Tlačítko s měsícem přepíná mezi světlým a
 
 - Uložené verze (Historie) a seznam naposledy otevřených projektů: `~/.mapa-kodu`
   (jinou složku určí proměnná `MAPA_KODU_HOME`). Do projektu se nezapisují.
-- Poznámky: `.mapa-kodu.json` ve složce projektu (patří do repozitáře).
+- Poznámky a nastavení ověřování: `.mapa-kodu.json` ve složce projektu (patří do repozitáře).
 
 ## Pro vývoj
 

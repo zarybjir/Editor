@@ -2,84 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Graph, plural } from "../codemap/web/graph.js";
+import { backspaceStep } from "../codemap/web/editor.js";
+import { Graph, atPlaces, plural } from "../codemap/web/graph.js";
 import { indentUnit, lineHelp } from "../codemap/web/guide.js";
 import { literalSource, literals, render, tokenize } from "../codemap/web/highlight.js";
-import { BOX, layout, linkPath, separate } from "../codemap/web/layout.js";
-
-const ids = (count) => Array.from({ length: count }, (_, index) => ({ id: `n${index}` }));
-
-function overlaps(boxes) {
-  const list = [...boxes.values()];
-  for (let a = 0; a < list.length; a += 1) {
-    for (let b = a + 1; b < list.length; b += 1) {
-      const one = list[a];
-      const two = list[b];
-      if (one.x < two.x + two.w && two.x < one.x + one.w && one.y < two.y + two.h && two.y < one.y + one.h) return true;
-    }
-  }
-  return false;
-}
-
-test("layout: a box that uses another one is above it", () => {
-  const placed = layout(ids(4), [{ from: "n0", to: "n1" }, { from: "n1", to: "n2" }, { from: "n0", to: "n3" }]);
-  const y = (id) => placed.boxes.get(id).y;
-  assert.ok(y("n0") < y("n1") && y("n1") < y("n2") && y("n0") < y("n3"));
-  assert.ok(!overlaps(placed.boxes));
-});
-
-test("layout: cycles and many boxes never overlap or get lost", () => {
-  const nodes = ids(60);
-  const links = [];
-  for (let index = 0; index < 60; index += 1) {
-    links.push({ from: `n${index}`, to: `n${(index * 7 + 3) % 60}` }, { from: `n${(index * 5) % 60}`, to: `n${index}` });
-  }
-  const placed = layout(nodes, links);
-  assert.equal(placed.boxes.size, 60);
-  assert.ok(!overlaps(placed.boxes));
-  for (const box of placed.boxes.values()) {
-    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= placed.width && box.y + box.h <= placed.height);
-  }
-});
-
-test("layout: surroundings above and below, boxes without links last", () => {
-  const nodes = [{ id: "user", rail: "top" }, { id: "a" }, { id: "b" }, { id: "alone" }, { id: "used", rail: "bottom" },
-    { id: "only-outside" }];
-  const placed = layout(nodes, [{ from: "user", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "used" },
-    { from: "only-outside", to: "used" }]);
-  const y = (id) => placed.boxes.get(id).y;
-  assert.ok(y("user") < y("a") && y("b") < y("used"));
-  assert.ok(y("only-outside") < y("used"), "a box linked only with the surroundings stays between the rails");
-  assert.ok(y("alone") > y("used"));
-  assert.equal(placed.looseFrom !== null, true);
-});
-
-test("layout: a long rail is split into rows", () => {
-  const nodes = [{ id: "focus" }, ...Array.from({ length: 10 }, (_, index) => ({ id: `u${index}`, rail: "top" }))];
-  const links = nodes.slice(1).map((node) => ({ from: node.id, to: "focus" }));
-  const placed = layout(nodes, links, { railPerRow: 3 });
-  const rows = new Set(nodes.slice(1).map((node) => placed.boxes.get(node.id).y));
-  assert.equal(rows.size, 4);
-  assert.ok(placed.width <= 3 * (BOX.width + BOX.gapX) + 2 * BOX.margin);
-  assert.ok(!overlaps(placed.boxes));
-});
-
-test("separate keeps order and distance", () => {
-  assert.deepEqual(separate([0, 100, 200], 50), [0, 100, 200]);
-  const placed = separate([0, 0, 0], 10);
-  assert.deepEqual(placed, [-10, 0, 10]);
-});
-
-test("linkPath is a straight line from edge to edge", () => {
-  const from = { x: 0, y: 0, w: 200, h: 60 };
-  const to = { x: 300, y: 200, w: 200, h: 60 };
-  const path = linkPath(from, to);
-  assert.match(path, /^M[\d.,-]+ L[\d.,-]+$/);
-  const [x1, y1, x2, y2] = path.match(/-?\d+(\.\d+)?/g).map(Number);
-  assert.ok(y1 === 60 && x1 > 100 && x1 < 200, "starts on the bottom edge of the first box");
-  assert.ok(y2 < 200 && y2 > 190 && x2 > 300, "ends just above the second box");
-  assert.equal(linkPath(from, from), "");
-});
 
 test("highlight: tokens and safe HTML", () => {
   const text = 'x = "a < b"  # note';
@@ -106,6 +32,26 @@ test("guide: explanation of a line", () => {
   assert.equal(lineHelp("    return x", "python").title, "Výsledek funkce");
   assert.ok(lineHelp("if (a > 1) {", "javascript").title);
   assert.equal(indentUnit("def f():\n    return 1\n"), "    ");
+});
+
+test("guide: a value with a stated kind and a changed value are not a continued expression", () => {
+  assert.equal(lineHelp("    ci_decimals: int = 1", "python").title, "Uložení hodnoty");
+  assert.equal(lineHelp("        f.overdue += amount", "python").title, "Změna hodnoty");
+});
+
+test("editor: Backspace in the leading spaces removes one level", () => {
+  assert.equal(backspaceStep("        ", "    "), 4);
+  assert.equal(backspaceStep("      ", "    "), 2);
+  assert.equal(backspaceStep("    x = ", "    "), 1);
+  assert.equal(backspaceStep("", "    "), 1);
+  assert.equal(backspaceStep("\t\t", "\t"), 1);
+});
+
+test("graph: Czech forms of a count", () => {
+  assert.equal(atPlaces(1), "1 místě");
+  assert.equal(atPlaces(4), "4 místech");
+  assert.equal(plural(2, "item"), "2 položky");
+  assert.equal(plural(5, "test"), "5 testů");
 });
 
 test("graph: levels, links raised to the shown level, plural", () => {

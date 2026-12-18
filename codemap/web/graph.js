@@ -34,12 +34,20 @@ const PLURALS = {
   line: ["řádek", "řádky", "řádků"],
   link: ["vazba", "vazby", "vazeb"],
   place: ["místo", "místa", "míst"],
+  item: ["položka", "položky", "položek"],
+  test: ["test", "testy", "testů"],
+  change: ["změna", "změny", "změn"],
 };
 
 export function plural(count, word) {
   const forms = PLURALS[word] || [word, word, word];
   const form = count === 1 ? forms[0] : count >= 2 && count <= 4 ? forms[1] : forms[2];
   return `${count} ${form}`;
+}
+
+// "na 1 místě", "na 3 místech"
+export function atPlaces(count) {
+  return `${count} ${count === 1 ? "místě" : "místech"}`;
 }
 
 export class Graph {

@@ -146,6 +146,19 @@ export class CodeEditor {
       input.setSelectionRange(lineStart, lineStart + changed.length);
       return;
     }
+    if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey && input.selectionStart === input.selectionEnd) {
+      // in the leading spaces of a line one press removes one level of indentation
+      const start = input.selectionStart;
+      const lineStart = input.value.lastIndexOf("\n", start - 1) + 1;
+      const before = input.value.slice(lineStart, start);
+      const step = backspaceStep(before, this.unit);
+      if (step > 1) {
+        event.preventDefault();
+        input.setSelectionRange(start - step, start);
+        this.insert("");
+      }
+      return;
+    }
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       const { selectionStart: start, value } = input;
@@ -162,7 +175,7 @@ export class CodeEditor {
     this.input.focus();
     let done = false;
     try {
-      done = document.execCommand("insertText", false, text);
+      done = text === "" ? document.execCommand("delete", false) : document.execCommand("insertText", false, text);
     } catch (error) {
       done = false;
     }
@@ -171,4 +184,12 @@ export class CodeEditor {
       this.changed();
     }
   }
+}
+
+// How many characters Backspace removes when only spaces are before the cursor on its line: back to the
+// previous level of indentation. 1 = the usual single character.
+export function backspaceStep(before, unit) {
+  if (!before || /[^ ]/.test(before) || !unit || /[^ ]/.test(unit)) return 1;
+  const rest = before.length % unit.length;
+  return rest || unit.length;
 }

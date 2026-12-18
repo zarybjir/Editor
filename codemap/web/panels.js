@@ -1,7 +1,10 @@
-// Dialogs: choosing a project, changes against the last sent version, saved versions, help.
+// Dialogs: choosing a project, changes against the last sent version, saved versions, the glossary,
+// a prepared request for an assistant.
 
 import * as api from "./api.js";
+import { KIND } from "./graph.js";
 import { confirmDialog, dialog, diffView, el, formatTime, icon, toast } from "./ui.js";
+import { testsBlock } from "./verify.js";
 
 // -> path of the chosen folder or null
 export function projectDialog(state) {
@@ -83,6 +86,7 @@ export async function changesDialog(app) {
     return;
   }
   const summary = el("p", { class: "muted" });
+  const news = el("p", { class: "muted" });
   const files = el("div", { class: "side-list" });
   const detail = el("div", { class: "detail" });
   const message = el("input", { class: "field grow", type: "text", placeholder: "Stručný popis změn (například: úprava textu tlačítka)", "aria-label": "Popis změn" });
@@ -106,11 +110,10 @@ export async function changesDialog(app) {
     }
   };
   const fill = () => {
-    const parts = [`Větev ${status.branch || "?"}`];
-    parts.push(status.files.length ? `změněné soubory: ${status.files.length}` : "žádné neodeslané úpravy souborů");
+    const parts = [status.files.length ? `Změněné soubory: ${status.files.length}` : "Žádné neodeslané úpravy souborů"];
     if (status.ahead) parts.push(`připraveno k odeslání: ${status.ahead}`);
-    if (status.behind) parts.push(`na GitHubu čekají novinky: ${status.behind}`);
-    summary.textContent = `${parts.join(" · ")}.`;
+    summary.replaceChildren(`${parts.join(" · ")}. Uložené změny jsou zatím jen v tomto počítači; kolegové je dostanou po odeslání a po stažení novinek u sebe. `,
+      el("span", { class: "term", title: "Větev – pojmenovaná řada verzí projektu na GitHubu. Odesílá se do té, která je právě otevřená.", text: `Větev ${status.branch || "?"}.` }));
     files.replaceChildren(...status.files.map((file) => el("button", {
       class: "side-row", dataset: { path: file.path }, onclick: () => show(file.path),
     }, el("span", { class: "grow", text: `\u200e${file.path}`, title: file.path }), el("span", { class: `tag s-${file.code}`, text: file.status }))));
@@ -151,12 +154,27 @@ export async function changesDialog(app) {
     }
   };
   sendButton.addEventListener("click", () => run(sendButton, "git/send", { message: message.value }));
-  pullButton.addEventListener("click", () => run(pullButton, "git/pull", {}));
+  pullButton.addEventListener("click", async () => {
+    await run(pullButton, "git/pull", {});
+    news.textContent = "";
+  });
   fill();
+  api.get("git/incoming").then((incoming) => {
+    if (incoming.error || !incoming.count) return;
+    const who = [...new Set(incoming.commits.map((item) => item.author))].slice(0, 3).join(", ");
+    const first = incoming.commits[0];
+    let text = `Na GitHubu čekají změny kolegů: ${incoming.count} (${who}). Poslední: ${first.subject} · ${formatTime(first.time)}.`;
+    const clash = incoming.conflicts || [];
+    const overlap = (incoming.overlap || []).filter((path) => !clash.includes(path));
+    if (clash.length) text += ` Stejné místo jako místní změna mění: ${clash.join(", ")}; takové úpravy aplikace sama nespojí.`;
+    if (overlap.length) text += ` Stejný soubor, jiné místo: ${overlap.join(", ")}.`;
+    news.textContent = text;
+  }).catch(() => {});
   await dialog({
     title: "Změny oproti poslední odeslané verzi",
     wide: true,
-    body: el("div", { class: "split-dlg" }, summary, el("div", { class: "split" }, files, detail),
+    body: el("div", { class: "split-dlg" }, summary, news, el("div", { class: "split" }, files, detail),
+      testsBlock({ go: () => {}, compact: true }),
       el("div", { class: "row" }, message, sendButton, pullButton)),
   });
   app.refreshStatus();
@@ -175,6 +193,7 @@ export async function historyDialog(app, path = "") {
       detail.replaceChildren(
         el("div", { class: "row" }, el("strong", { class: "grow", text: `${entry.path} · ${formatTime(entry.time)}` }),
           el("button", { class: "btn danger", text: "Vrátit soubor do stavu před touto změnou", onclick: () => restore(entry) })),
+        entry.label ? el("p", { text: entry.label }) : null,
         diffView(data.rows));
     } catch (error) {
       detail.replaceChildren(el("p", { class: "muted", text: error.message }));
@@ -212,40 +231,84 @@ export async function historyDialog(app, path = "") {
     title: path ? `Historie souboru ${path.split("/").pop()}` : "Historie uložených změn",
     wide: true,
     body: el("div", { class: "split-dlg" },
-      el("p", { class: "muted", text: "Každé uložení v této aplikaci. Zeleně přidané řádky, červeně odebrané." }),
+      el("p", { class: "muted", text: "Každé uložení v této aplikaci. Zeleně přidané řádky, červeně odebrané; změněná část řádku je zvýrazněná." }),
       el("div", { class: "split" }, list, detail)),
   });
 }
 
+const TERMS = [
+  ["Text v uvozovkách", "Buď znění, které program zobrazuje, nebo klíč, podle kterého se místa v kódu poznají. U každého textu je v záložce Hodnoty uvedeno, kde je v kódu ještě."],
+  ["Klíč", "Text, podle kterého kód něco hledá nebo páruje dvě místa. Na všech místech musí být stejný; změna jen na jednom ho rozbije."],
+  ["Výchozí hodnota", "Hodnota, která platí, dokud ji jiné místo (například nastavení programu) nenahradí vlastní."],
+  ["Seznam a slovník", "Seznam jsou položky v zapsaném pořadí. Slovník jsou dvojice klíč → hodnota; na pořadí nezáleží."],
+  ["Podmínka", "Řádek začínající slovem if. Odsazené řádky pod ním se provedou, jen když podmínka platí."],
+  ["Odsazení", "Mezery na začátku řádku. V Pythonu určují, ke které podmínce nebo funkci řádek patří."],
+  ["Komentář a popis", "Poznámka pro lidi (za znakem # nebo v trojitých uvozovkách). Program ji přeskakuje."],
+  ["Kontrola zápisu", "Před uložením se ověří, že kód je zapsaný podle pravidel jazyka. Neříká nic o tom, jestli kód dělá, co má."],
+  ["Načtení programu", "Před uložením aplikace zkusí kód programu načíst tak, jako při jeho spuštění. Zachytí chybu, kvůli které by se program vůbec nespustil."],
+  ["Test", "Malý kus kódu, který pustí část programu na vzorových datech a porovná výsledek s očekávaným. Prošlé testy znamenají, že se nerozbilo nic z toho, co hlídají."],
+  ["Historie", "Každé uložení v této aplikaci, s možností vrátit soubor do stavu před ním."],
+  ["Změny a odeslání", "Uložená změna je jen v tomto počítači. Odesláním se dostane na GitHub; kolegové ji získají stažením novinek."],
+  ["Větev", "Pojmenovaná řada verzí projektu na GitHubu."],
+  ["Zadání pro asistenta", "Připravený text, který popisuje místo v kódu a požadovanou změnu pro AI asistenta nebo programátora. Hodí se pro podmínky, výpočty a nové chování."],
+];
+
 export function helpDialog() {
-  const step = (title, text) => el("li", {}, el("strong", { text: title }), el("span", { text: ` ${text}` }));
   return dialog({
-    title: "Jak aplikaci používat",
+    title: "Pojmy",
     wide: true,
     body: el("div", { class: "help" },
-      el("h3", { text: "Cesta mapou" }),
-      el("ol", {},
-        step("Nahoře je vybraná část,", "pod ní seznam toho, co obsahuje. Kliknutí na řádek vede dovnitř; u funkce nebo hodnoty se otevře její kód."),
-        step("Nový soubor, funkce nebo hodnota", "se zakládá tlačítkem u vybrané části. Aplikace připraví kostru kódu na konci souboru."),
-        step("Kde se používá / Co sama používá", "jsou dva rozbalovací seznamy dole. Číslo u řádku ukáže konkrétní místa v kódu."),
-        step("Pojmy z kódu", "(funkce, hodnota, třída…) mají vysvětlení po najetí myší na štítek a v legendě níže."),
-        step("Zpět o úroveň výš", "vede řádek s cestou nahoře, tlačítko O úroveň výš nebo klávesa Esc. Funguje i tlačítko Zpět v prohlížeči."),
-        step("Hledání nahoře", "najde části podle názvu i podle textu v kódu – například nápis, který je vidět v programu.")),
-      el("h3", { text: "Úprava kódu" }),
-      el("ol", {},
-        step("Otevřená funkce ukazuje svůj kód.", "Vlevo je vidět, kdo ji používá a co používá ona."),
-        step("Záložka Hodnoty", "vypíše texty a čísla z kódu jako políčka. Jejich změna je nejbezpečnější úprava."),
-        step("Záložka Řádek", "vysvětluje řádek, na kterém je kurzor."),
-        step("Uložit", "nejdřív zkontroluje zápis. Při chybě se nic neuloží a chybný řádek se označí."),
-        step("Každé uložení jde vrátit", "v Historii. Tlačítko Změny ukazuje rozdíl proti poslední odeslané verzi a umí změny odeslat na GitHub.")),
-      el("h3", { text: "Značky na mapě" }),
-      el("ul", { class: "legend" },
-        ...[["folder", "Složka"], ["file", "Soubor"], ["section", "Oddíl velkého souboru"], ["class", "Třída – skupina funkcí"],
-          ["function", "Funkce – pojmenovaný kus kódu"], ["value", "Hodnota – pojmenované číslo, text nebo seznam"],
-          ["code", "Volný kód – příkazy mimo funkce"]].map(([kind, text]) => el("li", { class: `k-${kind}` },
-          el("span", { class: "kind-icon", html: icon(kind) }), text)),
-        el("li", {}, el("span", { class: "legend-line" }), "plná šipka vedle kódu: jistá vazba"),
-        el("li", {}, el("span", { class: "legend-line dashed" }), "čárkovaná šipka nebo štítek „pravděpodobně“: vazba odhadnutá podle názvu"))),
+      el("h3", { text: "Části kódu" }),
+      el("dl", { class: "terms" },
+        ["folder", "file", "section", "class", "function", "value", "code"].flatMap((kind) => [
+          el("dt", { class: `k-${kind}` }, el("span", { class: "kind-icon", html: icon(kind) }), KIND[kind].one),
+          el("dd", { text: KIND[kind].plain })])),
+      el("h3", { text: "Pojmy při úpravě" }),
+      el("dl", { class: "terms" }, TERMS.flatMap(([term, text]) => [el("dt", { text: term }), el("dd", { text })])),
+      el("p", { class: "muted", text: "Štítek „pravděpodobně“ u vazby znamená, že ji aplikace odhadla podle názvu a nemusí platit." })),
     actions: [{ label: "Zavřít", value: null, kind: "primary" }],
+  });
+}
+
+// A text for an AI assistant or a programmer: the place, its surroundings and the wish in the user's words.
+// context: {id, line, payload (unsaved edit or null), sentence}
+export function briefDialog(context) {
+  const wish = el("textarea", { class: "field", rows: "3", id: "brief-wish",
+    placeholder: "Popis tak, jak se to projeví v programu: kde, kdy, co je teď a jak to má být." });
+  const output = el("textarea", { class: "field brief-text", rows: "16", readonly: true, spellcheck: "false", "aria-label": "Připravené zadání" });
+  const copy = el("button", { class: "btn primary", type: "button", text: "Zkopírovat" });
+  let timer = 0;
+  const build = async () => {
+    try {
+      const data = await api.post("brief", { id: context.id, line: context.line, wish: wish.value, sentence: context.sentence || "", ...(context.payload || {}) });
+      output.value = data.text;
+    } catch (error) {
+      output.value = error.message;
+    }
+  };
+  wish.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(build, 300);
+  });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(output.value);
+      toast("Zadání je zkopírované do schránky.");
+    } catch (error) {
+      output.focus();
+      output.select();
+      toast("Text je označený; zkopíruje se klávesami Ctrl+C.");
+    }
+  });
+  build();
+  return dialog({
+    title: "Zadání pro asistenta nebo programátora",
+    wide: true,
+    body: el("div", { class: "brief" },
+      el("label", { for: "brief-wish" }, "Co má program dělat jinak"), wish,
+      el("label", {}, "Připravený text"), output,
+      el("p", { class: "muted", text: "Text obsahuje popis místa a části kódu projektu, žádná data z programu. Vkládá se do rozhovoru s asistentem; hotovou změnu pak ukáže okno Změny." }),
+      el("div", { class: "row end" }, copy)),
+    onOpen: () => wish.focus(),
   });
 }

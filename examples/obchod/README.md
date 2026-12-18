@@ -11,9 +11,16 @@ Malý program na vyzkoušení aplikace Mapa kódu: spočítá nákup a vypíše 
 - `obchod/uctenka.py` – sestavení textu účtenky
 - `obchod/aplikace.py` – průběh nákupu od začátku do konce
 - `data/pozdrav.txt` – text vypsaný na konci účtenky
+- `tests/test_ceny.py` – testy výpočtů: `python -m unittest discover -s tests`
 
 Co zkusit:
 
-1. Otevřít `obchod/nastaveni.py`, hodnotu `SLEVA_PROCENT` a změnit číslo. Mapa ukáže, která funkce ji používá.
-2. Vyhledat text `Děkujeme` – hledání ukáže, kde se nápis bere.
-3. Ve funkci `sleva_pro` smazat dvojtečku na konci řádku s `if` a zkusit uložit – kontrola změnu neuloží a ukáže řádek.
+- Vyhledat `Obchod U Mapy` a text změnit v poli záložky Hodnoty. Po uložení aplikace řekne, co se změnilo
+  a že se program načte.
+- V `obchod/nastaveni.py` změnit `SLEVA_PROCENT` a spustit testy: test, který hlídal původní slevu, ohlásí
+  jiný výsledek.
+- V hodnotě `DOPRAVA` přejmenovat klíč `poštou`: aplikace ukáže, že stejný text hledá `obchod/aplikace.py`,
+  a nabídne změnit obě místa najednou.
+- V hodnotě `ZPUSOBY_PLATBY` přidat položku tlačítkem Přidat položku.
+- Ve funkci `sleva_pro` smazat dvojtečku na konci řádku s `if` a zkusit uložit: soubor se neuloží
+  a aplikace ukáže řádek s chybou.

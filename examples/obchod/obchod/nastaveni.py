@@ -20,3 +20,13 @@ SOUBOR_POZDRAVU = "data/pozdrav.txt"
 
 # Šířka účtenky ve znacích
 SIRKA_UCTENKY = 40
+
+# Způsoby platby vypsané pod účtenkou
+ZPUSOBY_PLATBY = ["hotově", "kartou"]
+
+# Cena dopravy v korunách podle způsobu doručení
+DOPRAVA = {
+    "osobně": 0,
+    "poštou": 89,
+    "kurýrem": 129,
+}

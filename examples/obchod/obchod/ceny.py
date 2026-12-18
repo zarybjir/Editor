@@ -19,6 +19,11 @@ def sleva_pro(soucet: float) -> float:
     return 0.0
 
 
+def cena_dopravy(zpusob: str) -> float:
+    """Cena dopravy s daní pro daný způsob doručení."""
+    return cena_s_dph(nastaveni.DOPRAVA[zpusob])
+
+
 def text_ceny(castka: float) -> str:
     """Částka jako text s měnou, například „42,00 Kč“."""
     return f"{castka:.2f}".replace(".", ",") + " " + nastaveni.MENA

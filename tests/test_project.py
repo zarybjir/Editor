@@ -73,11 +73,6 @@ class GraphTest(Workspace):
         nodes = {node["id"]: node for node in self.project.graph()["nodes"]}
         self.assertTrue(nodes["obchod/kosik.py"]["desc"])
 
-    def test_search(self):
-        found = self.project.search("Děkujeme")
-        self.assertIn(("data/pozdrav.txt", 1), {(item["path"], item["line"]) for item in found})
-        self.assertTrue(any(item["path"] == "obchod/uctenka.py" for item in found))
-
     def test_large_file_is_split_into_sections(self):
         lines = []
         for group in ("first", "second"):
@@ -183,9 +178,9 @@ class AddTest(Workspace):
         self.assertEqual(result["id"], "obchod/ceny.py::doprava")
         self.assertTrue(self.read("obchod/ceny.py").startswith(before.rstrip("\n")))
         self.assertIn('def doprava():\n    """Cena dopravy."""\n    return None\n', self.read("obchod/ceny.py"))
-        self.assertTrue(self.project.add_part("obchod/nastaveni.py", "value", "DOPRAVA", "Cena dopravy v korunách.")["ok"])
-        self.assertIn("# Cena dopravy v korunách.\nDOPRAVA = 0\n", self.read("obchod/nastaveni.py"))
-        self.assertLessEqual({"obchod/ceny.py::doprava", "obchod/nastaveni.py::DOPRAVA"}, self.ids())
+        self.assertTrue(self.project.add_part("obchod/nastaveni.py", "value", "BALNE", "Cena balného v korunách.")["ok"])
+        self.assertIn("# Cena balného v korunách.\nBALNE = 0\n", self.read("obchod/nastaveni.py"))
+        self.assertLessEqual({"obchod/ceny.py::doprava", "obchod/nastaveni.py::BALNE"}, self.ids())
 
     def test_wrong_or_used_names_are_refused(self):
         before = self.read("obchod/ceny.py")

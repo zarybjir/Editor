@@ -4,11 +4,20 @@ Pokyny pro práci v tomto repozitáři.
 
 ## Projekt
 
-Mapa kódu: místní aplikace, ve které uživatel bez znalosti programování prochází kód jako mapu
-(projekt → složka → soubor → třída → funkce → kód) a kód sám upravuje. Uživatel aplikace je zároveň
-vlastník repozitáře; kód mu píše Claude a on v něm dělá drobné úpravy (texty, čísla, podmínky).
-Hlavní požadavky: návodnost, viditelné návaznosti mezi částmi, bezpečné ukládání.
-Popis pro uživatele: `README.md`.
+Mapa kódu: místní aplikace, ve které uživatel bez znalosti programování prochází kód po částech
+(projekt → složka → soubor → třída → funkce → kód) a kód sám upravuje. Uživatelé jsou vlastník
+repozitáře a jeho kolegové: kód jim píše Claude, oni v něm dělají úpravy (texty, čísla, položky
+seznamů) a upravovaný program nemusí dobře znát. Skutečný případ užití je desktopová aplikace v Pythonu
+(repozitář `biometan`); na ní se nové chování zkouší.
+Hlavní požadavky: přehlednost, viditelné návaznosti, uložení, které nic nerozbije, a poctivé sdělení
+toho, co aplikace ověřila a co ne. Popis pro uživatele: `README.md`.
+
+Tři druhy úprav, ke kterým se aplikace chová různě:
+
+1. Hodnota (text, číslo, ano/ne, položka seznamu) – pole formuláře; zápis dělá aplikace a ověří ho.
+2. Text, který je zároveň klíč – pole je zamčené, uložení varuje a nabídne změnu všech míst najednou.
+3. Logika (podmínka, výpočet, nové chování) – aplikace ověří jen zápis, načtení a testy, řekne to
+   a připraví Zadání pro asistenta.
 
 Server je čistý Python (jen standardní knihovna, Python 3.9+), rozhraní je stránka v čistém
 JavaScriptu (moduly ES, bez sestavování a bez balíčků). Zobrazuje se ve vlastním okně (Edge/Chrome
@@ -19,9 +28,10 @@ v režimu `--app`), záložně v prohlížeči.
 - Spuštění: `python -m codemap [složka]`; na Windows `run_editor.bat`, jinde `./run_editor.sh`.
   `--port N`, `--browser` (karta ve výchozím prohlížeči), `--no-browser` (jen server, pro testy).
 - Testy: `python -m unittest discover -s tests` (běží i přes `pytest`) a `node --test`.
-- Kontrola vzhledu: `python -m codemap examples/obchod --no-browser --port 8765`, potom
-  `node tests/ui_check.js http://127.0.0.1:8765/ <složka pro snímky> [měřítko]` (Playwright).
-  Snímky po každé změně rozhraní prohlédnout, ne jen ověřit, že skript doběhl.
+- Kontrola rozhraní: server nad **kopií** `examples/obchod` (skript ukládá změny), potom
+  `node tests/ui_check.js http://127.0.0.1:8765/ <složka pro snímky> [měřítko] [kroky]` (Playwright).
+  Skript končí chybou při chybě v konzoli nebo nesplněném očekávání. Snímky po každé změně rozhraní
+  prohlédnout, ne jen ověřit, že skript doběhl.
 - `MAPA_KODU_HOME` = jiná složka pro historii a nastavení (testy ji vždy přesměrují),
   `MAPA_KODU_BROWSER` = prohlížeč pro vlastní okno.
 
@@ -33,51 +43,77 @@ v režimu `--app`), záložně v prohlížeči.
   soubory z `codemap/web`. Kontrola hlavičky `Host` a přístupového kódu `X-Mapa-Token`.
 - `codemap/project.py` – `Project`: seznam souborů (`git ls-files`, jinak procházení složek), mezipaměť
   rozborů, `graph()` (uzly a vazby pro stránku), oddíly velkých souborů, odkazy na soubory podle
-  názvu, hledání, `save()` (kontrola → varování → historie → zápis), `restore()`, poznámky.
+  názvu, přidání souboru a části, `restore()`, poznámky a nastavení projektu (`options()`).
+- `codemap/assist.py` – `Assist` (jeden na projekt, `project.assist`): spojuje fakta o kódu, běhy
+  Pythonu projektu a mapu. `save()` (celý postup uložení), `assess()` (co rozpracovaná úprava je),
+  `values()` (hodnoty části s rolemi), `twins()` (stejný text jinde), `load_gate()` (načte se program?),
+  testy (`tests_*`), `search()` (nálezy podle druhu), `brief()` (zadání pro asistenta).
+- `codemap/pyfacts.py` – fakta o Pythonu přes `ast`: `literals()` (každý text, číslo a přepínač s rolí
+  a názvem), `signatures()`, `TextIndex` (kde je tentýž text), `containers()`, `add_item()`.
+- `codemap/changes.py` – `describe()` (věta o změně a seznam změněných hodnot), `traps()` (pasti, které
+  zápis nepozná), označení změněných znaků pro porovnání.
+- `codemap/pyexplain.py` – `explain()`: co je řádek, kde leží, odkud se berou jeho názvy.
+- `codemap/runner.py` – běhy v samostatném procesu s časovým limitem: `load_check()` (import všech modulů
+  projektu, i s navrženým textem místo souboru), `TestRun` (pytest nebo unittest), věty o výsledku.
 - `codemap/pyanalysis.py` – Python přes `ast`: části souboru (`Symbol`), odkazy (`Ref`), `PyResolver`
   (importy, `self.metoda`, typy atributů a parametrů).
 - `codemap/braces.py` – jazyky se složenými závorkami (`SPECS`): zamaskování řetězců a komentářů,
   bloky, deklarace podle klíčových slov a hlaviček, `BraceResolver`. HTML = JavaScript uvnitř `<script>`.
 - `codemap/checks.py` – kontrola zápisu před uložením (Python `ast`, JSON, XML, párování závorek),
-  české texty chyb.
+  české texty chyb, varování na změnu odsazení.
 - `codemap/history.py` – uložené verze (před/po) mimo projekt, porovnání řádků.
-- `codemap/gittools.py` – stav, rozdíl, vrácení souboru, odeslání, stažení; `explain` překládá chyby gitu.
+- `codemap/gittools.py` – stav, rozdíl, vrácení souboru, odeslání, stažení, čekající změny kolegů;
+  `explain` překládá chyby gitu.
 - `codemap/textio.py` – čtení a zápis textu se zachováním kódování, BOM a konců řádků; atomický zápis.
 - `codemap/model.py`, `languages.py`, `settings.py` – datové typy, tabulky přípon, nastavení aplikace.
 - `codemap/web/graph.js` – mapa jako data: strom uzlů, `level()` (co je na úrovni vidět), `relations()`.
 - `codemap/web/levelview.js` – úroveň projektu jako jeden sloupec: vybraná část, její obsah, rozbalovací seznamy vazeb. Jen DOM.
-- `codemap/web/layout.js`, `mapview.js` – okolí otevřeného kódu (kdo ho používá / co používá) jako
-  destičky v řadách s rovnými šipkami; zobrazuje se jen vedle editoru.
-- `codemap/web/editor.js`, `highlight.js`, `guide.js`, `codepanel.js` – editor (textarea nad obarveným
-  textem), obarvení a hodnoty z kódu, vysvětlení řádku a pravidla jazyka, panel s kódem a ukládáním.
-- `codemap/web/app.js` – stav stránky, adresa `#/<id>?file=1&line=N`, vazby a okolí vybrané části pro mapu, hledání.
-- `codemap/web/panels.js`, `ui.js`, `api.js` – dialogy (projekt, změny, historie, nápověda), prvky, volání serveru.
+- `codemap/web/codepanel.js` – obrazovka s kódem: vlevo kód, pod tlačítky stav úpravy (věta o změně,
+  varování, potvrzení po uložení), vpravo záložky Hodnoty / Řádek / Okolí.
+- `codemap/web/editor.js`, `highlight.js`, `guide.js` – editor (textarea nad obarveným textem), obarvení
+  a hodnoty z kódu, obecné vysvětlení řádku.
+- `codemap/web/search.js`, `verify.js` – výsledky hledání po skupinách; blok s testy a Stav projektu.
+- `codemap/web/app.js` – stav stránky, adresa `#/<id>?file=1&line=N`, přechody mezi částmi, po uložení
+  návrat na stejné místo s potvrzením.
+- `codemap/web/panels.js`, `ui.js`, `api.js` – dialogy (projekt, změny, historie, pojmy, zadání pro
+  asistenta), prvky, volání serveru.
 - `codemap/web/style.css` – vzhled panelů; barvy jen jako proměnné nahoře (výchozí je světlý vzhled, `data-theme="dark"` tmavý).
-- `examples/obchod` – ukázkový projekt; používají ho testy i kontrola vzhledu.
-- `tests/` – `test_analysis.py`, `test_project.py`, `web.test.mjs`, `ui_check.js`.
+- `examples/obchod` – ukázkový projekt s vlastními testy; používají ho testy i kontrola rozhraní.
+- `tests/` – jeden soubor testů na modul serveru (`test_<modul>.py`), `web.test.mjs`, `ui_check.js`.
 
 ## Pravidla a rozhodnutí
 
 - **Žádné závislosti.** Server jen standardní knihovna, stránka bez balíčků a bez sestavování.
   Spouštěč nepoužívá virtuální prostředí. Důvod: uživatel aplikaci spouští dvojklikem a nic neinstaluje.
-- **Uložení nesmí rozbít soubor.** `Project.save` vždy: kontrola otisku souboru (změnil se mezitím na
-  disku?) → kontrola zápisu → varování na odstraněné názvy → záznam do historie → atomický zápis.
-  Chybu v zápisu nejde vynutit ani s `force`; `force` potvrzuje jen varování.
+- **Uložení nesmí rozbít soubor.** `Assist.save` vždy: kontrola otisku souboru (změnil se mezitím na
+  disku?) → kontrola zápisu → varování (odstraněný název, text hledaný jinde, pasti, program by se
+  nenačetl) → záznam do historie → atomický zápis. Chybu v zápisu nejde vynutit ani s `force`;
+  `force` potvrzuje jen varování. Změna na více místech se zapíše celá, nebo vůbec.
   Kódování, BOM a konce řádků souboru se zachovávají.
+- **Aplikace neslibuje, co neověřila.** Nikdy netvrdí, že změna „funguje“, je „bezpečná“ nebo „bez
+  chyb“. Říká, co se změnilo (věta z `changes.describe`) a co bylo ověřeno: zápis, načtení programu,
+  výsledek testů. U logiky výslovně uvádí, že správnost neověřila.
+- **Kód projektu běží jen v samostatném procesu** (`runner`), s časovým limitem, nikdy v procesu
+  aplikace. Kontrola načtení nic nezapisuje do projektu. Běh, který nešel provést, se hlásí jako
+  neprovedený, ne jako úspěch.
+- **Fakta o kódu se nehádají.** Role hodnoty (klíč, hledaný text, výchozí hodnota…) je jen to, co plyne
+  ze zápisu; kde zápis nic neříká, role je prázdná.
 - **Bezpečnost serveru.** Jen `127.0.0.1`, hlavička `Host` musí být místní adresa, každé volání `/api/`
   nese kód zapsaný do stránky. Cesty jdou přes `Project.absolute` (nic mimo složku projektu).
   Nová cesta rozhraní musí tato pravidla dodržet.
-- **Mapa nesmí lhát.** Vazba, kterou rozbor jen odhaduje podle názvu, má příznak `guess` (čárkovaná,
-  štítek „pravděpodobně“). Seznamy vazeb se nezkracují potichu: co se nevejde, je uvedeno počtem.
+- **Mapa nesmí lhát.** Vazba, kterou rozbor jen odhaduje podle názvu, má příznak `guess` (štítek
+  „pravděpodobně“). Seznamy (vazby, nálezy hledání, hodnoty) se nezkracují potichu: co se nevejde,
+  je uvedeno počtem.
 - **Identifikátory uzlů** jsou součást adresy stránky i souboru poznámek: `/` projekt, `dir:cesta`
   složka, `cesta` soubor, `cesta::§N` oddíl, `cesta::Třída.metoda` část kódu. Neměnit bez převodu poznámek.
 - **Historie je mimo projekt** (`~/.mapa-kodu`), poznámky v projektu (`.mapa-kodu.json`).
-- **Uživatel je dospělý, který nerozumí kódu.** Vysvětlují se pojmy z kódu (v `KIND[...].plain`, jako
-  nápověda po najetí myší a v legendě), ne ovládání aplikace. Žádné očíslované návody, žádné poučování,
-  žádné věty typu „klikněte sem“. Jedna věc na obrazovce, jeden sloupec, stručné popisky.
+- **Uživatel je dospělý, který nerozumí kódu.** Vysvětlují se pojmy z kódu (`KIND[...].plain`, `ROLE`,
+  okno Pojmy, nápověda po najetí myší), ne ovládání aplikace. Žádné očíslované návody, žádné poučování,
+  žádné věty typu „klikněte sem“. Stručné popisky.
 - **Přidávání kódu jde přes server** (`Project.create_file`, `Project.add_part`): název se ověřuje, kostra
   prochází stejnou kontrolou a historií jako uložení. Rozhraní název předem upraví (bez háčků a mezer).
-- Vedle editoru se okolí kódu kreslí schematicky (nahoře kdo používá, dole co je používáno).
+- Nakreslená mapa (destičky a šipky) byla odstraněna: uživatelé hledají podle textu a pracují ve
+  formuláři hodnot. Okolí části je seznam v záložce Okolí.
 - Rozbor souboru nesmí vyhodit výjimku kvůli obsahu souboru: chyba se uloží do `FileInfo.problem`
   a soubor se ukáže jako celek.
 - Nový jazyk se složenými závorkami = záznam v `braces.SPECS` + přípona v `languages.py` + test.
@@ -96,10 +132,16 @@ v režimu `--app`), záložně v prohlížeči.
 
 ## Otevřené body
 
-- `run_editor.bat` a vlastní okno přes Edge nebyly vyzkoušeny na skutečných Windows.
-- Odeslání a stažení přes git (`git/send`, `git/pull`) je vyzkoušené jen proti místnímu repozitáři bez
-  vzdáleného protějšku; přihlášení ke GitHubu řeší git uživatele.
+- `run_editor.bat` a vlastní okno přes Edge nebyly vyzkoušeny na skutečných Windows; stejně tak běhy
+  `runner` (ukončení stromu procesů) jsou vyzkoušené jen na Linuxu.
+- Odeslání a stažení přes git je vyzkoušené jen proti místnímu repozitáři; přihlášení ke GitHubu řeší
+  git uživatele.
+- Kontrola načtení a testy používají Python, ve kterém běží aplikace. Projekt s vlastním virtuálním
+  prostředím zatím nejde nastavit.
+- Role hodnot, stejné texty, přidání položky a vysvětlení řádku umí jen Python. Ostatní jazyky mají
+  obecný seznam hodnot a obecné vysvětlení.
 - Jazyky se složenými závorkami čte heuristika: vnořené funkce v JavaScriptu, generika a makra mohou
   dát neúplné vazby.
 - Editor je `textarea` nad obarveným textem: pro soubory nad několik tisíc řádků je pomalejší.
-- Nové části kódu (nový soubor, nová funkce) zatím aplikace nezakládá průvodcem; jde to jen ručně v editoru.
+- Aplikace neukazuje, kde se hodnota projeví na obrazovce upravovaného programu (vyžadovalo by to
+  znalost jeho knihovny rozhraní).

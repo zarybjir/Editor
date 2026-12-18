@@ -28,6 +28,10 @@ const PYTHON_LINES = [
   [/^\s*with\b/, "Práce s něčím otevřeným", "Například se souborem; po skončení odsazených řádků se samo zavře."],
   [/^\s*(pass|break|continue)\b/, "Řídicí slovo", "pass = nic nedělat, break = ukončit opakování, "
     + "continue = přejít na další položku."],
+  [/^\s*[\w.\[\]"']+\s*(\+|-|\*|\/)=/, "Změna hodnoty", "K hodnotě uložené pod názvem vlevo se hodnota vpravo "
+    + "přičte (+=), odečte (-=), nebo se jí vynásobí (*=) či vydělí (/=)."],
+  [/^\s*[\w.]+\s*:\s*[^=()]+=(?!=)/, "Uložení hodnoty", "Do názvu vlevo se uloží hodnota za znakem =. Slovo mezi "
+    + "dvojtečkou a znakem = je druh hodnoty (int = celé číslo, float = desetinné číslo, str = text, bool = ano/ne)."],
   [/^\s*[\w.\[\]"', ]+\s*(\+|-|\*|\/)?=(?!=)/, "Uložení hodnoty", "Do názvu vlevo od znaku = se uloží hodnota "
     + "vpravo. Text musí zůstat v uvozovkách, číslo bez uvozovek."],
   [/^\s*[\w.]+\(.*\)?\s*$/, "Volání funkce", "Spustí jinou funkci. Hodnoty v závorce jsou její vstupy, "
@@ -84,36 +88,6 @@ export function lineHelp(line, lang) {
   }
   return { title: "Pokračování výrazu", text: "Řádek je součástí delšího zápisu, který začíná výše nebo "
     + "pokračuje níže. Při úpravě je potřeba zachovat závorky a čárky." };
-}
-
-export function rules(lang) {
-  const kind = family(lang);
-  const shared = [
-    "Bezpečné je měnit texty v uvozovkách, čísla a komentáře. K tomu slouží záložka Hodnoty.",
-    "Uvozovky a závorky jsou vždy v páru: co se otevře, musí se zavřít.",
-    "Názvy funkcí a hodnot se neměňte, pokud není jasné, kde všude se používají (mapa vlevo to ukazuje).",
-    "Před uložením proběhne kontrola. Uložené změny jde kdykoli vrátit přes Historii.",
-  ];
-  if (kind === "python") {
-    return [
-      "Odsazení (mezery na začátku řádku) je v Pythonu součástí kódu: řádky stejného bloku musí začínat "
-        + "stejným počtem mezer.",
-      "Řádek s if, for, def a podobně končí dvojtečkou a další řádek je odsazený o 4 mezery víc.",
-      ...shared,
-    ];
-  }
-  if (kind === "brace" || kind === "markup") {
-    return [
-      "Bloky kódu jsou ve složených závorkách { }. Odsazení je jen pro přehlednost.",
-      "Položky v závorkách se oddělují čárkou.",
-      ...shared,
-    ];
-  }
-  if (lang === "json") {
-    return ["Názvy i texty jsou v dvojitých uvozovkách.", "Položky odděluje čárka; za poslední položkou být nesmí.",
-      ...shared.slice(1)];
-  }
-  return shared.slice(1);
 }
 
 // Unit of indentation used in the text ("    ", "  " or a tab).

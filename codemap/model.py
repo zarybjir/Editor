@@ -20,6 +20,10 @@ ROOT_ID = "/"
 SEP = "::"
 
 
+class ProjectError(Exception):
+    """A request that cannot be done; the message is a Czech sentence for the user."""
+
+
 def symbol_id(path: str, qual: str) -> str:
     return path + SEP + qual
 

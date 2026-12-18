@@ -12,9 +12,10 @@ import threading
 from dataclasses import dataclass
 
 from . import braces, checks, gittools, history, pyanalysis, textio
+from .assist import Assist
 from .languages import LANGUAGE_NAMES, MAX_BYTES, SKIP_DIRS, is_code, language_of
 from .model import (CALL, CLASS, FILE, FILE_REF, FOLDER, FUNCTION, IMPORT, INHERIT, PROJECT, ROOT_ID, SECTION,
-                    SECTION_MARK, USE, VALUE, FileInfo, Link, symbol_id)
+                    SECTION_MARK, USE, VALUE, FileInfo, Link, ProjectError, symbol_id)
 
 NOTES_FILE = ".mapa-kodu.json"
 SECTION_LIMIT = 45       # a file or class with more parts than this is divided into sections
@@ -23,10 +24,6 @@ KIND_PRIORITY = {INHERIT: 0, CALL: 1, USE: 2, IMPORT: 3, FILE_REF: 4}
 RESERVED = {"function", "const", "let", "var", "return", "if", "else", "for", "while", "class", "new", "this", "null",
             "true", "false", "import", "export", "default", "switch", "case", "break", "continue", "typeof", "delete"}
 DOC_ENTRY = re.compile(r"^\s*[-*]\s+`([^`]+)`(?:\s*\([^)]*\))?\s+[–—-]\s+(.*)$")
-
-
-class ProjectError(Exception):
-    pass
 
 
 @dataclass
@@ -79,6 +76,7 @@ class Project:
         self.incoming = {}       # node id -> set of node ids that use it
         self.node_ids = set()
         self.skipped = 0
+        self.assist = Assist(self)
 
     # --- files
 
@@ -153,6 +151,16 @@ class Project:
                 data = json.load(handle)
             notes = data.get("popisy", {}) if isinstance(data, dict) else {}
             return {key: value for key, value in notes.items() if isinstance(value, str) and value.strip()}
+        except (OSError, ValueError):
+            return {}
+
+    def options(self) -> dict:
+        """Settings of the project written by hand in .mapa-kodu.json under "overeni" (checks before a save)."""
+        try:
+            with open(os.path.join(self.root, NOTES_FILE), encoding="utf-8") as handle:
+                data = json.load(handle)
+            found = data.get("overeni", {}) if isinstance(data, dict) else {}
+            return found if isinstance(found, dict) else {}
         except (OSError, ValueError):
             return {}
 
@@ -417,30 +425,6 @@ class Project:
             raise ProjectError(f"Soubor se nepodařilo přečíst: {error.strerror or error}")
         return {"path": path, "text": file.text, "digest": file.digest, "lang": language_of(path)}
 
-    def search(self, query: str, limit: int = 200) -> list:
-        needle = query.strip().lower()
-        if len(needle) < 2:
-            return []
-        self.ready()
-        results = []
-        with self.lock:
-            entries = dict(self.cache)
-        for path in sorted(entries):
-            entry = entries[path]
-            if needle not in entry.text.lower():
-                continue
-            in_file = 0
-            for number, line in enumerate(entry.text.split("\n"), 1):
-                if needle in line.lower():
-                    results.append({"path": path, "line": number, "text": line.strip()[:220],
-                                    "node": self.symbol_at(path, entry.info, number)})
-                    in_file += 1
-                    if in_file >= 30 or len(results) >= limit:
-                        break
-            if len(results) >= limit:
-                break
-        return results
-
     # --- saving
 
     def removed_warnings(self, path: str, new_text: str) -> list:
@@ -469,34 +453,9 @@ class Project:
         return warnings
 
     def save(self, path: str, start: int, end: int, text: str, digest: str, force: bool = False,
-             label: str = "") -> dict:
-        """Replaces lines start..end (inclusive, 1-based) of the file by `text`."""
-        with self.lock:
-            absolute = self.absolute(path)
-            try:
-                file = textio.read(absolute)
-            except (textio.NotText, OSError) as error:
-                raise ProjectError(f"Soubor se nepodařilo přečíst: {error}")
-            if file.digest != digest:
-                return {"ok": False, "conflict": True,
-                        "message": "Soubor se mezitím na disku změnil (jiný program nebo stažené novinky). "
-                                   "Je potřeba ho načíst znovu; neuložené úpravy zůstanou v editoru ke zkopírování."}
-            lines = file.lines
-            if not (1 <= start <= len(lines) + 1 and start - 1 <= end <= len(lines)):
-                raise ProjectError("Neplatný rozsah řádků.")
-            replacement = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-            new_text = "\n".join(lines[: start - 1] + replacement + lines[end:])
-            if new_text == file.text:
-                return {"ok": True, "unchanged": True, "problems": []}
-            problems = checks.check(path, new_text)
-            if not problems:
-                problems = self.removed_warnings(path, new_text)
-            # a warning can be confirmed (force), an error in the syntax never
-            if problems and (not force or any(item["severity"] == "error" for item in problems)):
-                return {"ok": False, "problems": problems}
-            history.record(self.root, path, file.text, new_text, label)
-            textio.write(absolute, new_text, file.encoding, file.eol)
-            return {"ok": True, "problems": problems, "start": start, "end": start + len(replacement) - 1}
+             label: str = "", also=()) -> dict:
+        """Replaces lines start..end (inclusive, 1-based) of the file by `text`; see Assist.save."""
+        return self.assist.save(path, start, end, text, digest, force, label, also)
 
     # --- adding new code
 
@@ -529,6 +488,7 @@ class Project:
                 text = ""
             history.record(self.root, path, "", text, "Nový soubor")
             textio.write(absolute, text, "utf-8", "\n")
+            self.assist.saves += 1
         return path
 
     def add_part(self, path: str, kind: str, name: str, description: str = "") -> dict:
@@ -585,4 +545,5 @@ class Project:
                 return entry["path"]
             history.record(self.root, entry["path"], current, wanted, "Návrat ke starší verzi")
             textio.write(absolute, wanted, encoding, eol)
+            self.assist.saves += 1
             return entry["path"]

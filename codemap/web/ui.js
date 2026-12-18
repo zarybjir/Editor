@@ -110,7 +110,8 @@ export function formatTime(seconds) {
   return `${sameDay ? "dnes" : day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-// Rows of a comparison (from the server) as a table of lines.
+// Rows of a comparison (from the server) as a table of lines. A row with "mark": [start, end] has that part
+// of its text marked: the characters that differ from the paired row.
 export function diffView(rows) {
   if (!rows.length) return el("p", { class: "muted", text: "Beze změny." });
   const table = el("div", { class: "diff" });
@@ -121,10 +122,13 @@ export function diffView(rows) {
       continue;
     }
     const sign = row.kind === "add" ? "+" : row.kind === "del" ? "−" : " ";
+    const text = row.mark && row.mark[1] > row.mark[0]
+      ? [row.text.slice(0, row.mark[0]), el("mark", { text: row.text.slice(row.mark[0], row.mark[1]) }), row.text.slice(row.mark[1])]
+      : [row.text];
     table.append(el("div", { class: `diff-row ${row.kind}` },
       el("span", { class: "diff-no", text: row.old || "" }),
       el("span", { class: "diff-no", text: row.new || "" }),
-      el("span", { class: "diff-text", text: `${sign} ${row.text}` })));
+      el("span", { class: "diff-text" }, `${sign} `, text)));
   }
   return table;
 }

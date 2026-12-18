@@ -1,14 +1,15 @@
-// The application: which part of the project is shown, moving around the map, the side panel.
+// The application: which part of the project is shown (a level of the project or the code of one part),
+// moving between the parts, searching, dialogs.
 
 import * as api from "./api.js";
 import { CodePanel } from "./codepanel.js";
 import { Graph, KIND, LINK, ROOT, contentSummary, plural } from "./graph.js";
 import { renderLevel } from "./levelview.js";
-import { MapView } from "./mapview.js";
-import { changesDialog, helpDialog, historyDialog, projectDialog } from "./panels.js";
+import { briefDialog, changesDialog, helpDialog, historyDialog, projectDialog } from "./panels.js";
+import { runSearch as searchRows } from "./search.js";
 import { confirmDialog, dialog, el, icon, toast } from "./ui.js";
+import { projectStatus, testsBlock } from "./verify.js";
 
-const RAIL_LIMIT = 8;
 const $ = (id) => document.getElementById(id);
 
 const app = {
@@ -20,23 +21,21 @@ const app = {
   sources: new Map(),
 };
 
-const map = new MapView($("map"), {
-  onSelect: (id) => select(id),
-  onOpen: (id) => go(id),
-  onLink: (link) => showLink(link),
-});
-
 const panel = new CodePanel($("side"), {
   graph: () => app.graph,
   go: (id, options) => go(id, options),
   source,
-  save: (payload) => api.post("save", payload),
-  check: (path, text) => api.post("check", { path, text }),
+  post: (route, payload) => api.post(route, payload),
   setNote: (node) => editNote(node),
   canAdd: (node) => !!addHint(node),
   add: async (node) => { if (await leaveAllowed()) addDialog(node); },
   afterSave,
   onDirty: () => document.body.classList.toggle("dirty", panel.dirty),
+  showLink: (link) => showLink(link),
+  around: (node) => around(node),
+  brief: (node, line, context) => briefDialog({ id: node.id, line, ...context }),
+  testsBlock: (id) => testsBlock({ id, go }),
+  restore: (identifier, node) => restoreSave(identifier, node),
 });
 
 // --- data
@@ -146,11 +145,8 @@ async function render() {
   $("project-name").textContent = graph.name;
   renderCrumbs(node);
   if (code) {
-    map.show(leafScene(node));
-    map.mark(node.id);
-    $("level-hint").textContent = "Vlevo nahoře je, kde se tato část používá, vlevo dole, co sama používá.";
     try {
-      await panel.open(node, { wholeFile: app.wholeFile, line: app.pendingLine });
+      await panel.open(node, { wholeFile: app.wholeFile, line: app.pendingLine, receipt: app.pendingReceipt, scroll: app.pendingScroll });
     } catch (error) {
       $("side").replaceChildren(el("div", { class: "info" }, el("p", { class: "muted", text: error.message })));
     }
@@ -162,13 +158,10 @@ async function render() {
       onLink: (link) => showLink(link),
       onAdd: () => addDialog(node),
     });
-    $("level-hint").textContent = levelHint();
   }
+  app.pendingReceipt = null;
+  app.pendingScroll = null;
   document.body.classList.toggle("dirty", panel.dirty && code);
-}
-
-function levelHint() {
-  return "Uprostřed je vybraná část a to, co obsahuje. Vlevo je, kdo ji používá, vpravo, co používá ona. Kliknutím na řádek se na danou část přejde.";
 }
 
 function renderCrumbs(node) {
@@ -197,18 +190,6 @@ function subText(node) {
   if (node.desc) return node.desc;
   if (node.kind === "function") return node.signature || "";
   return plural(node.end - node.start + 1, "line");
-}
-
-function sceneNode(node, extra = {}) {
-  return {
-    id: node.id,
-    kind: node.kind,
-    name: node.name,
-    sub: extra.ghost || extra.rail ? app.graph.place(node) || KIND[node.kind].one : subText(node),
-    enter: app.graph.isContainer(node),
-    title: `${KIND[node.kind].one}: ${node.name}${node.desc ? `\n${node.desc}` : ""}`,
-    ...extra,
-  };
 }
 
 function linkTitle(from, to, edges) {
@@ -245,49 +226,6 @@ function around(node) {
   return { usedBy: group(relations.usedBy, false), uses: group(relations.uses, true) };
 }
 
-function leafScene(node) {
-  const graph = app.graph;
-  const relations = graph.relations(node);
-  const nodes = [sceneNode(node, { focus: true, enter: false })];
-  const links = [];
-  const users = relations.usedBy.slice(0, RAIL_LIMIT + 2);
-  const userNodes = new Set(users.map((item) => item.node));
-  for (const item of users) {
-    nodes.push(sceneNode(item.node, { rail: "top" }));
-    links.push({ key: `${item.node.id}>${node.id}`, from: item.node.id, to: node.id, count: item.edges.length, guess: item.guess,
-      edges: item.edges, title: linkTitle(item.node, node, item.edges) });
-  }
-  const used = relations.uses.filter((item) => !userNodes.has(item.node)).slice(0, RAIL_LIMIT + 2);
-  for (const item of relations.uses) {
-    if (!userNodes.has(item.node) && !used.includes(item)) continue;
-    if (!userNodes.has(item.node)) nodes.push(sceneNode(item.node, { rail: "bottom" }));
-    links.push({ key: `${node.id}>${item.node.id}`, from: node.id, to: item.node.id, count: item.edges.length, guess: item.guess,
-      edges: item.edges, title: linkTitle(node, item.node, item.edges) });
-  }
-  const hiddenTop = relations.usedBy.length - users.length;
-  const hiddenBottom = relations.uses.filter((item) => !userNodes.has(item.node)).length - used.length;
-  return {
-    nodes,
-    links,
-    layout: { railGap: 70, railPerRow: 3 },
-    labels: {
-      top: `Kdo tuto část používá${hiddenTop > 0 ? ` (zobrazeno ${users.length} z ${relations.usedBy.length})` : ""}`,
-      bottom: `Co tato část používá${hiddenBottom > 0 ? ` (zobrazeno ${used.length} z ${used.length + hiddenBottom})` : ""}`,
-      loose: "",
-    },
-  };
-}
-
-// --- side panel on the map
-
-function select(id) {
-  if (document.body.classList.contains("mode-code")) {
-    if (id && id !== app.current.id) map.mark(id);
-    else map.mark(app.current.id);
-    return;
-  }
-}
-
 // Everything the map shows for one part that contains others.
 function levelModel(node) {
   const graph = app.graph;
@@ -305,6 +243,7 @@ function levelModel(node) {
         : `${node.path} · řádky ${node.start}–${node.end}`;
   const linked = (link) => ({ node: link.node, sub: link.node.kind === "folder" ? subText(link.node) : graph.place(link.node) || subText(link.node), link });
   const sides = node.kind !== "project";
+  const extra = node.kind === "project" ? projectStatus({ openChanges: () => changesDialog({ applyGraph, refreshStatus }), go }) : null;
   const near = sides ? around(node) : { usedBy: [], uses: [] };
   return {
     node,
@@ -321,6 +260,7 @@ function levelModel(node) {
     usedBy: near.usedBy.map(linked),
     uses: near.uses.map(linked),
     sides,
+    extra,
     canAdd: addHint(node),
   };
 }
@@ -407,7 +347,6 @@ async function addDialog(node) {
 }
 
 function showLink(link) {
-  if (document.body.classList.contains("mode-code")) return;
   const graph = app.graph;
   const from = graph.node(link.from);
   const to = graph.node(link.to);
@@ -460,35 +399,54 @@ async function editNote(node) {
   }
 }
 
-async function afterSave(result, node, whole) {
+async function afterSave(result, node, whole, view = null) {
   const data = result ? result.graph : await api.get("graph");
   applyGraph(data, false);
   const graph = app.graph;
   const target = graph.node(node.id) || (result ? graph.nodeAtLine(node.path, result.start) : null) || graph.node(node.path) || graph.node(ROOT);
   app.current = target;
   app.wholeFile = whole && target.kind !== "file" && !isLeaf(target) ? true : whole && target.id === node.id;
-  app.pendingLine = 0;
+  // the same place stays on the screen: the saved line is what the user wants to look at
+  const same = view && target.id === node.id;
+  app.pendingLine = same ? view.line : 0;
+  app.pendingScroll = same ? view.scroll : null;
+  app.pendingReceipt = result && !result.unchanged ? {
+    time: Date.now() / 1000, change: result.change, twins: result.twins, load: result.load, history: result.history,
+    also: result.also, runs: result.runs,
+  } : null;
   panel.editor = null;
-  history.replaceState(null, "", hashFor(target.id, { wholeFile: app.wholeFile }));
+  history.replaceState(null, "", hashFor(target.id, { wholeFile: app.wholeFile, line: app.pendingLine }));
   await render();
-  if (result) {
-    panel.state.textContent = "Uloženo";
-    panel.state.className = "ed-state saved";
-    toast(result.unchanged ? "Soubor už tento obsah má." : "Uloženo. Změnu jde kdykoli vrátit v Historii.");
-  }
+  if (result && result.unchanged) toast("Soubor už tento obsah má.");
   refreshStatus();
+}
+
+async function restoreSave(identifier, node) {
+  const sure = await confirmDialog("Vrátit uložení", "Soubor se vrátí do stavu před tímto uložením. I tento návrat se zapíše do Historie.", "Vrátit", "danger");
+  if (!sure) return;
+  try {
+    const data = await api.post("history/restore", { id: identifier });
+    applyGraph(data.graph, false);
+    app.current = app.graph.node(node.id) || app.graph.node(node.path) || app.graph.node(ROOT);
+    panel.editor = null;
+    await render();
+    toast("Soubor je vrácený do stavu před uložením.");
+    refreshStatus();
+  } catch (error) {
+    toast(error.message, "error");
+  }
 }
 
 // --- search
 
 let searchTimer = 0;
 let searchRun = 0;
-let searchRows = [];
+let searchList = [];
 let searchAt = -1;
 
 function closeSearch() {
   $("search-results").hidden = true;
-  searchRows = [];
+  searchList = [];
   searchAt = -1;
 }
 
@@ -499,44 +457,17 @@ async function runSearch(query) {
     closeSearch();
     return;
   }
-  const names = app.graph.findByName(query, 12);
-  let texts = [];
+  let data = { groups: [] };
   try {
-    texts = (await api.get("search", { q: query })).results;
-  } catch (error) {
-    texts = [];
-  }
+    data = await api.get("search", { q: query });
+  } catch (error) { /* names of parts are still searched */ }
   if (run !== searchRun) return;
-  searchRows = [];
-  const rows = [];
-  const add = (row, action) => {
-    row.addEventListener("click", () => {
-      closeSearch();
-      $("search").blur();
-      action();
-    });
-    searchRows.push(row);
-    rows.push(row);
-  };
-  if (names.length) rows.push(el("div", { class: "search-group", text: "Části podle názvu a popisu" }));
-  for (const node of names) {
-    add(el("button", { class: `search-row k-${node.kind}` },
-      el("span", { class: "kind-icon", html: icon(node.kind) }),
-      el("span", { class: "grow" }, el("span", { class: "rel-name", text: node.name }),
-        el("small", { text: `${KIND[node.kind].one} · ${app.graph.place(node) || app.graph.name}` }))), () => go(node.id));
-  }
-  if (texts.length) rows.push(el("div", { class: "search-group", text: `Text v kódu (${texts.length}${texts.length >= 200 ? "+" : ""})` }));
-  for (const hit of texts.slice(0, 60)) {
-    const node = app.graph.node(hit.node) || app.graph.node(hit.path);
-    if (!node) continue;
-    add(el("button", { class: `search-row k-${node.kind}` },
-      el("span", { class: "kind-icon", html: icon(node.kind) }),
-      el("span", { class: "grow" }, el("code", { class: "search-text", text: hit.text }),
-        el("small", { text: `${node.kind === "file" ? "" : `${node.name} · `}${hit.path} · řádek ${hit.line}` }))),
-    () => go(node.id, { line: hit.line, wholeFile: !isLeaf(node) }));
-  }
-  if (!rows.length) rows.push(el("p", { class: "muted pad", text: "Nic nenalezeno." }));
-  box.replaceChildren(...rows);
+  searchList = searchRows(box, { graph: app.graph, query, data, isLeaf, open: (id, options) => {
+    closeSearch();
+    $("search").blur();
+    go(id, options);
+  } });
+  searchAt = -1;
   box.hidden = false;
 }
 
@@ -553,12 +484,14 @@ function bindSearch() {
       input.blur();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!searchRows.length) return;
-      searchAt = (searchAt + (event.key === "ArrowDown" ? 1 : -1) + searchRows.length) % searchRows.length;
-      searchRows.forEach((row, index) => row.classList.toggle("active", index === searchAt));
-      searchRows[searchAt].scrollIntoView({ block: "nearest" });
-    } else if (event.key === "Enter" && searchRows.length) {
-      searchRows[Math.max(0, searchAt)].click();
+      const rows = searchList.filter((row) => row.isConnected && row.offsetParent);
+      if (!rows.length) return;
+      searchAt = (searchAt + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      rows.forEach((row, index) => row.classList.toggle("active", index === searchAt));
+      rows[searchAt].scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      const rows = searchList.filter((row) => row.isConnected && row.offsetParent);
+      if (rows.length) rows[Math.max(0, searchAt)].click();
     }
   });
   document.addEventListener("pointerdown", (event) => {
@@ -644,9 +577,6 @@ function bind() {
       el("p", { text: "Toto okno lze zavřít." })));
     window.close();     // works in the application's own window; a browser tab stays with the message
   });
-  $("zoom-in").addEventListener("click", () => map.zoomBy(1.3));
-  $("zoom-out").addEventListener("click", () => map.zoomBy(1 / 1.3));
-  $("zoom-fit").addEventListener("click", () => map.fit(true));
   document.addEventListener("keydown", (event) => {
     const typing = event.target.closest("input, textarea, select");
     if (event.key === "Escape" && !typing && !document.querySelector(".dlg-back")) up();
@@ -656,31 +586,6 @@ function bind() {
     }
   });
   bindSearch();
-  bindSplitter();
-}
-
-// The border between the map and the editor can be dragged.
-function bindSplitter() {
-  const handle = $("splitter");
-  let start = null;
-  handle.addEventListener("pointerdown", (event) => {
-    start = { x: event.clientX, width: $("side").getBoundingClientRect().width };
-    handle.setPointerCapture(event.pointerId);
-    document.body.classList.add("resizing");
-  });
-  handle.addEventListener("pointermove", (event) => {
-    if (!start) return;
-    const total = $("main").getBoundingClientRect().width;
-    const width = Math.max(320, Math.min(total - 260, start.width + (start.x - event.clientX)));
-    const key = document.body.classList.contains("mode-code") ? "--side-code" : "--side-map";
-    document.documentElement.style.setProperty(key, `${width}px`);
-  });
-  const end = () => {
-    start = null;
-    document.body.classList.remove("resizing");
-  };
-  handle.addEventListener("pointerup", end);
-  handle.addEventListener("pointercancel", end);
 }
 
 async function boot() {

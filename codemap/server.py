@@ -16,7 +16,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __released__, __version__, checks, gittools, history, settings
+from . import __released__, __version__, changes, checks, gittools, history, settings
 from .project import Project, ProjectError
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -34,9 +34,21 @@ class App:
     def open(self, path: str) -> Project:
         project = Project(path)
         with self.lock:
-            self.project = project
+            previous, self.project = self.project, project
+        if previous is not None:
+            previous.assist.tests_cancel()
         settings.remember(project.root)
+        project.assist.warm()
         return project
+
+    def close(self) -> None:
+        """Stops what the application started for the project (a run of tests)."""
+        project = self.project
+        if project is not None:
+            try:
+                project.assist.tests_cancel()
+            except Exception:      # noqa: BLE001 - the application is ending
+                pass
 
     def need_project(self) -> Project:
         if self.project is None:
@@ -84,25 +96,32 @@ class App:
         if route == "source":
             return project.source(query.get("path", ""))
         if route == "search":
-            return {"results": project.search(query.get("q", ""))}
+            return project.assist.search(query.get("q", "")[:200])
+        if route == "tests/state":
+            return project.assist.tests_state()
+        if route == "tests/related":
+            return project.assist.tests_related(query.get("id", ""))
+        if route == "git/incoming":
+            return gittools.incoming(project.root)
         if route == "history":
             return {"entries": history.listing(project.root, query.get("path", ""))[:100]}
         if route == "history/diff":
             identifier = query.get("id", "")
             return {"entry": history.find(project.root, identifier),
-                    "rows": history.diff_lines(history.content(project.root, identifier, "before"),
-                                               history.content(project.root, identifier, "after"))}
+                    "rows": changes.pair_rows(history.diff_lines(history.content(project.root, identifier, "before"),
+                                                                 history.content(project.root, identifier, "after")))}
         if route == "git/status":
             return gittools.status(project.root)
         if route == "git/diff":
             project.absolute(query.get("path", ""))
-            return {"rows": gittools.diff(project.root, query.get("path", ""))}
+            return {"rows": changes.pair_rows(gittools.diff(project.root, query.get("path", "")))}
         raise LookupError(route)
 
     def post(self, route: str, body: dict):
         if route == "open":
             return {"graph": self.open(str(body.get("path", ""))).graph(), "state": self.state()}
         if route == "quit":
+            self.close()
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return {"ok": True}
         project = self.need_project()
@@ -110,13 +129,36 @@ class App:
             path = str(body.get("path", ""))
             project.absolute(path)
             return {"problems": checks.check(path, str(body.get("text", "")))}
+        part = (str(body.get("path", "")), int(body.get("start") or 1), int(body.get("end") or 0))
+        assist = project.assist
         if route == "save":
-            result = project.save(str(body.get("path", "")), int(body.get("start", 1)), int(body.get("end", 0)),
-                                  str(body.get("text", "")), str(body.get("digest", "")), bool(body.get("force")),
-                                  str(body.get("label", ""))[:200])
+            also = body.get("also") if isinstance(body.get("also"), list) else []
+            result = project.save(*part, str(body.get("text", "")), str(body.get("digest", "")),
+                                  bool(body.get("force")), str(body.get("label", ""))[:200], also[:500])
             if result.get("ok"):
                 result["graph"] = project.graph()
+                assist.adopt_baseline()
             return result
+        if route == "assess":
+            return assist.assess(*part, str(body.get("text", "")))
+        if route == "values":
+            return assist.values(*part, str(body["text"]) if "text" in body else None)
+        if route == "explain":
+            if "text" in body:
+                return assist.explain(part[0], int(body.get("line") or 1), part[1], part[2], str(body["text"]))
+            return assist.explain(part[0], int(body.get("line") or 1))
+        if route == "item/add":
+            key = body.get("key")
+            return assist.add_item(*part, str(body.get("text", "")), int(body.get("line") or 0),
+                                   str(body.get("value", ""))[:2000], None if key is None else str(key)[:500])
+        if route == "brief":
+            edit = body if "text" in body and "start" in body else None
+            return assist.brief(str(body.get("id", "")), int(body.get("line") or 0), str(body.get("wish", ""))[:4000],
+                                str(body.get("sentence", ""))[:600], edit)
+        if route == "tests/start":
+            return assist.tests_start(str(body.get("scope", "all")), str(body.get("id", "")))
+        if route == "tests/cancel":
+            return assist.tests_cancel()
         if route == "create/file":
             path = project.create_file(str(body.get("folder", "")), str(body.get("name", ""))[:120],
                                        str(body.get("description", ""))[:300])
@@ -126,6 +168,7 @@ class App:
                                       str(body.get("description", ""))[:300])
             if result.get("ok"):
                 result["graph"] = project.graph()
+                assist.adopt_baseline()
             return result
         if route == "note":
             project.set_note(str(body.get("id", "")), str(body.get("text", ""))[:2000])
@@ -140,7 +183,8 @@ class App:
             return {"graph": project.graph(), "status": gittools.status(project.root)}
         if route == "git/send":
             message = gittools.send(project.root, str(body.get("message", "")))
-            return {"message": message, "status": gittools.status(project.root)}
+            # a send joins what colleagues sent meanwhile, so files on disk may have changed
+            return {"message": message, "graph": project.graph(), "status": gittools.status(project.root)}
         if route == "git/pull":
             message = gittools.pull(project.root)
             return {"message": message, "graph": project.graph(), "status": gittools.status(project.root)}
@@ -212,6 +256,12 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, data, kind)
 
     def handle_request(self, method: str) -> None:
+        try:
+            self.answer(method)
+        except (BrokenPipeError, ConnectionResetError):
+            pass      # the page stopped waiting for the answer (closed, or a newer question replaced this one)
+
+    def answer(self, method: str) -> None:
         if not self.local_host():
             self.reply(403, b"Forbidden", "text/plain; charset=utf-8")
             return

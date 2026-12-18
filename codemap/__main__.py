@@ -62,6 +62,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        app.close()
         server.server_close()
     return 0
 
